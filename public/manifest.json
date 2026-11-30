@@ -1,0 +1,9 @@
+{
+  "name": "Cherthala Hub",
+  "short_name": "Cherthala",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f8fc",
+  "theme_color": "#0B63CE",
+  "description": "Local discovery for Alappuzha, Kerala"
+}
