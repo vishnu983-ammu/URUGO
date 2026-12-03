@@ -64,6 +64,17 @@ export type AppSettings = {
   splashVideoUrl?: string;
   splashVideoSeconds?: number;
   splashVideoFrequency?: "launch" | "session" | "day";
+  androidBuilds?: AndroidBuilds;
+};
+
+export type AndroidBuildStatus = "ready" | "unavailable";
+
+export type AndroidBuilds = {
+  version: string;
+  builtAt: string;
+  status: AndroidBuildStatus;
+  apkUrl: string;
+  aabUrl: string;
 };
 
 export type DistrictHero = {

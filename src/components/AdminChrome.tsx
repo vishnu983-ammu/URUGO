@@ -5,13 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const links = [
+const links: { href: string; label: string; superOnly?: boolean }[] = [
   { href: "/admin", label: "Dashboard Overview" },
   { href: "/admin/analytics", label: "Analytics / Usage Graphs" },
   { href: "/admin/customers", label: "Customers" },
   { href: "/admin/shops", label: "Shops & Verified Tick" },
   { href: "/admin/pending", label: "Pending Approvals" },
   { href: "/admin/features", label: "App Settings" },
+  { href: "/admin/android-builds", label: "Android Builds (APK & AAB)", superOnly: true },
   { href: "/admin/categories", label: "Category Tiles" },
   { href: "/admin/freelancers", label: "Freelancers" },
   { href: "/admin/media", label: "Category Limits & Pro Upgrades" },
@@ -42,6 +43,7 @@ export function AdminChrome({ children }: { children: ReactNode }) {
   const routerRef = useRef(router);
   routerRef.current = router;
   const [ok, setOk] = useState(false);
+  const [role, setRole] = useState("");
   const [chatUnread, setChatUnread] = useState(0);
 
   useEffect(() => {
@@ -51,7 +53,10 @@ export function AdminChrome({ children }: { children: ReactNode }) {
       .then((d) => {
         if (stop) return;
         if (d.role !== "super_admin" && d.role !== "admin") routerRef.current.replace("/admin/login");
-        else setOk(true);
+        else {
+          setRole(d.role);
+          setOk(true);
+        }
       })
       .catch(() => {
         if (!stop) routerRef.current.replace("/admin/login");
@@ -103,7 +108,7 @@ export function AdminChrome({ children }: { children: ReactNode }) {
       <main className="mt-5">{children}</main>
       {onDashboard ? (
         <nav className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {links.filter((item) => item.href !== "/admin").map((item) => (
+          {links.filter((item) => item.href !== "/admin" && (!item.superOnly || role === "super_admin")).map((item) => (
             <Link key={item.href} href={item.href} className="flex min-h-28 flex-col justify-between rounded-3xl bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <span className="text-base font-extrabold leading-tight text-[#0b2f66]">{item.label}</span>
               <span className="mt-3 flex items-center justify-between text-xs font-semibold text-blue-700">
