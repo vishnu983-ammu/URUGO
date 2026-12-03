@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { LoadMore } from "@/components/LoadMore";
 import { Stars } from "@/components/Stars";
 import { VerifiedTick } from "@/components/VerifiedTick";
 import { mapsDirectionsUrl } from "@/lib/media";
@@ -17,6 +18,7 @@ type Person = {
   reviewCount: number;
   distanceKm: number | null;
   proVerified: boolean;
+  isVerifiedBadge?: boolean;
   profilePhotoUrl: string;
   phone: string;
   whatsappNumber: string;
@@ -29,21 +31,23 @@ export default function FreelancerTradePage() {
   const placeState = usePlace();
   const [title, setTitle] = useState("Freelancers");
   const [people, setPeople] = useState<Person[]>([]);
+  const [more, setMore] = useState(false);
+  const pageRef = useRef(1);
   const [loading, setLoading] = useState(true);
 
-  const detected = placeState.place;
-  const fallback = placeState.districts.find((item) => item.name === "Alappuzha");
-  const needsFallback = !detected && placeState.status !== "detecting" && placeState.status !== "outside";
-  const place = detected ?? (needsFallback && fallback ? { latitude: fallback.lat, longitude: fallback.lng, district: "Alappuzha" } : null);
+  const place = placeState.place;
 
   useEffect(() => {
-    if (placeState.status === "detecting" && !place) return;
-    const query = new URLSearchParams({ subcategory: params.id });
-    if (place) {
-      query.set("lat", String(place.latitude));
-      query.set("lng", String(place.longitude));
-      query.set("district", place.district);
+    if (!place?.district) {
+      setPeople([]);
+      setLoading(placeState.status === "detecting");
+      return;
     }
+    const query = new URLSearchParams({ subcategory: params.id, district: place.district, lat: String(place.latitude), lng: String(place.longitude) });
+    pageRef.current = 1;
+    query.set("page", "1");
+    query.set("limit", "18");
+    setPeople([]);
     setLoading(true);
     fetch(`/api/freelancers?${query.toString()}`)
       .then((r) => r.json())
@@ -51,6 +55,7 @@ export default function FreelancerTradePage() {
         const match = (d.subcategories ?? []).find((item: { id: string; name: string }) => item.id === params.id);
         setTitle(match?.name ?? "Freelancers");
         setPeople(d.freelancers ?? []);
+        setMore(Boolean(d.hasMore));
       })
       .finally(() => setLoading(false));
   }, [params.id, place?.latitude, place?.longitude, place?.district, placeState.status]);
@@ -71,7 +76,7 @@ export default function FreelancerTradePage() {
             <Link href={`/freelancers/profile/${person.id}`} className="flex min-w-0 flex-1 gap-2.5">
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-200 bg-cover bg-center" style={person.profilePhotoUrl ? { backgroundImage: `url(${person.profilePhotoUrl})` } : undefined} />
               <div className="min-w-0">
-                <p className="flex items-center gap-1 truncate text-sm font-bold">{person.fullName}{person.proVerified ? <VerifiedTick /> : null}</p>
+                <p className="flex items-center gap-1 truncate text-sm font-bold">{person.fullName}{person.isVerifiedBadge ? <VerifiedTick /> : null}</p>
                 <p className="mt-0.5 text-[10px] font-semibold text-sky-800">{person.subcategoryName}</p>
                 <p className="mt-1 flex items-center gap-1 text-[11px]"><Stars value={person.rating} size={11} /><span className="font-bold">{person.rating || 0}</span><span className="text-slate-400">({person.reviewCount})</span></p>
                 <p className="mt-0.5 text-[11px] text-slate-500">{person.distanceKm != null ? `${person.distanceKm} km · ` : ""}{person.locality}</p>
@@ -85,6 +90,20 @@ export default function FreelancerTradePage() {
           </article>
           );
         })}
+        <LoadMore show={more} onClick={() => {
+          const next = pageRef.current + 1;
+          const query = new URLSearchParams({ subcategory: params.id, page: String(next), limit: "18" });
+          if (place) {
+            query.set("lat", String(place.latitude));
+            query.set("lng", String(place.longitude));
+            query.set("district", place.district);
+          }
+          fetch(`/api/freelancers?${query.toString()}`).then((r) => r.json()).then((d) => {
+            pageRef.current = next;
+            setMore(Boolean(d.hasMore));
+            setPeople((prev) => [...prev, ...(d.freelancers ?? [])]);
+          }).catch(() => undefined);
+        }} />
       </div>
     </div>
   );

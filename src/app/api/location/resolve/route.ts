@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { updateDb } from "@/lib/db";
-import { KERALA_DISTRICTS } from "@/lib/districts";
+import { KERALA_DISTRICTS, canonicalDistrict } from "@/lib/districts";
 import { reverseGeocode, roundCoord } from "@/lib/geocode";
 import { getSession } from "@/lib/session";
 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
 
 export async function PUT(req: Request) {
   const body = await req.json().catch(() => null);
-  const district = KERALA_DISTRICTS.find((item) => item.name === String(body?.district ?? ""));
+  const district = KERALA_DISTRICTS.find((item) => item.name === canonicalDistrict(String(body?.district ?? "")));
   if (!district) return NextResponse.json({ error: "Choose a Kerala district." }, { status: 400 });
   const place = {
     inServiceArea: true,

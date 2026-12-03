@@ -1,3 +1,4 @@
+import { canonicalDistrict, sameDistrict, textOrCoordinatesDistrict } from "./districts";
 import type { AppSettings, Banner, FeatureFlags } from "./types";
 
 export const FEATURE_KEYS = [
@@ -37,6 +38,20 @@ export function liveBanners(banners: Banner[], flags: FeatureFlags, today = toda
   return banners
     .filter((banner) => bannerIsLive(banner, today))
     .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.createdAt.localeCompare(b.createdAt));
+}
+
+export function bannerDistrict(banner: Banner, vendors: { id: string; district?: string; lat: number; lng: number }[]) {
+  const explicit = canonicalDistrict(banner.district || "");
+  if (explicit) return explicit;
+  const vendor = vendors.find((item) => item.id === banner.vendorId);
+  if (!vendor) return "";
+  return textOrCoordinatesDistrict(vendor.district || "", vendor.lat, vendor.lng);
+}
+
+export function bannersForDistrict(banners: Banner[], flags: FeatureFlags, vendors: { id: string; district?: string; lat: number; lng: number }[], district: string, today = todayInKolkata()) {
+  const wanted = canonicalDistrict(district);
+  if (!wanted) return [];
+  return liveBanners(banners, flags, today).filter((banner) => sameDistrict(bannerDistrict(banner, vendors), wanted));
 }
 
 export function whatsappHref(number: string, message: string) {

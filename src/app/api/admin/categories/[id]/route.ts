@@ -45,7 +45,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (body.display_order != null && body.display_order !== "") current.displayOrder = Number(body.display_order);
     if (typeof body.active === "boolean") current.active = body.active;
     if (typeof body.is_active === "boolean") current.active = body.is_active;
-    if (body.mode === "service" || body.mode === "product") current.mode = body.mode;
+    const modeRaw = String(body.category_mode ?? body.mode ?? "");
+    if (modeRaw === "service" || modeRaw === "service_freelancer") current.mode = "service";
+    if (modeRaw === "product" || modeRaw === "product_catalog") current.mode = "product";
     if (body.free_photo_limit === "" || body.freePhotoLimit === "") current.freePhotoLimit = null;
     if (body.free_product_limit === "" || body.freeProductLimit === "") current.freeProductLimit = null;
     const freePhoto = Number(body.free_photo_limit ?? body.freePhotoLimit);
@@ -80,15 +82,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       error = "notfound";
       return;
     }
-    if (db.vendors.some((v) => v.category === current.slug)) {
-      error = "inuse";
-      return;
-    }
     db.categories = db.categories.filter((c) => c.id !== id);
   });
   if (error === "notfound") return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (error === "inuse") {
-    return NextResponse.json({ error: "Shops still use this category. Deactivate it instead of deleting." }, { status: 409 });
-  }
   return NextResponse.json({ ok: true });
 }

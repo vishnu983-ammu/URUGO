@@ -2,12 +2,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { defaultCategories } from "./default-categories";
 import { WORKER_CATEGORY_SLUGS, defaultFreelancerSubcategories, freelancerFromVendor } from "./freelancers";
-import { categoryMode, defaultMode } from "./catalog";
+import { categoryMode, defaultMode, unitModeOf } from "./catalog";
+import { deliverySettingsOf } from "./delivery";
 import { DEFAULT_MEDIA } from "./media";
 import { DEFAULT_FEATURES, FEATURE_KEYS } from "./remote-config";
 import { emptyHero, KERALA_DISTRICTS } from "./districts";
 import { hashPassword } from "./hash";
 import { planForCount, defaultPlans } from "./plans";
+import { applyMonetization } from "./monetization";
 import { createSeed } from "./seed";
 import type { Database } from "./types";
 
@@ -77,6 +79,18 @@ function migrate(db: Database) {
     db.photoUpgrades = [];
     changed = true;
   }
+  if (!Array.isArray(db.paymentUpgradeRequests)) {
+    db.paymentUpgradeRequests = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.expiryAlerts)) {
+    db.expiryAlerts = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.expiryEvents)) {
+    db.expiryEvents = [];
+    changed = true;
+  }
   if (!Array.isArray(db.targetedNotifications)) {
     db.targetedNotifications = [];
     changed = true;
@@ -84,6 +98,36 @@ function migrate(db: Database) {
   if (!Array.isArray(db.userNotifications)) {
     db.userNotifications = [];
     changed = true;
+  }
+  if (!Array.isArray(db.bloodDonors)) {
+    db.bloodDonors = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.bloodRequests)) {
+    db.bloodRequests = [];
+    changed = true;
+  }
+  for (const donor of db.bloodDonors) {
+    if (typeof donor.showNamePublicly !== "boolean") {
+      donor.showNamePublicly = false;
+      changed = true;
+    }
+    if (typeof donor.anonymous !== "boolean") {
+      donor.anonymous = donor.showNamePublicly !== true;
+      changed = true;
+    }
+    if (typeof donor.available !== "boolean") {
+      donor.available = true;
+      changed = true;
+    }
+    if (typeof donor.town !== "string") {
+      donor.town = "";
+      changed = true;
+    }
+    if (typeof donor.age !== "number") {
+      donor.age = 0;
+      changed = true;
+    }
   }
   for (const campaign of db.targetedNotifications) {
     if (typeof campaign.showLaunchPopup !== "boolean") {
@@ -100,8 +144,30 @@ function migrate(db: Database) {
       vendor.verifiedUntil = "";
       changed = true;
     }
+    if (typeof vendor.isVerifiedBadge !== "boolean") {
+      vendor.isVerifiedBadge = false;
+      changed = true;
+    }
+    if (typeof vendor.listingPriority !== "number") {
+      vendor.listingPriority = 0;
+      changed = true;
+    }
+    if (typeof vendor.blacklisted !== "boolean") {
+      vendor.blacklisted = false;
+      changed = true;
+    }
     if (typeof vendor.productQuota !== "number") {
       vendor.productQuota = 0;
+      changed = true;
+    }
+    const delivery = deliverySettingsOf(vendor);
+    if (vendor.hasDelivery !== delivery.hasDelivery || vendor.maxDeliveryKm !== delivery.maxDeliveryKm || vendor.freeDeliveryKm !== delivery.freeDeliveryKm || vendor.isPaidDeliveryEnabled !== delivery.isPaidDeliveryEnabled || vendor.paidDeliveryBaseFee !== delivery.paidDeliveryBaseFee || vendor.perKmCharge !== delivery.perKmCharge) {
+      vendor.hasDelivery = delivery.hasDelivery;
+      vendor.maxDeliveryKm = delivery.maxDeliveryKm;
+      vendor.freeDeliveryKm = delivery.freeDeliveryKm;
+      vendor.isPaidDeliveryEnabled = delivery.isPaidDeliveryEnabled;
+      vendor.paidDeliveryBaseFee = delivery.paidDeliveryBaseFee;
+      vendor.perKmCharge = delivery.perKmCharge;
       changed = true;
     }
     for (const product of vendor.products) {
@@ -109,6 +175,10 @@ function migrate(db: Database) {
         product.isSpecialOffer = true;
         product.offerStartDate = product.offerStartDate || "2026-01-01";
         product.offerEndDate = product.offerEndDate || "2027-12-31";
+        changed = true;
+      }
+      if (product.unitMode !== "kg" && product.unitMode !== "pack") {
+        product.unitMode = unitModeOf(product);
         changed = true;
       }
       if (!product.unit) {
@@ -127,6 +197,10 @@ function migrate(db: Database) {
     }
     if (typeof person.verifiedUntil !== "string") {
       person.verifiedUntil = "";
+      changed = true;
+    }
+    if (typeof person.isVerifiedBadge !== "boolean") {
+      person.isVerifiedBadge = false;
       changed = true;
     }
     if (typeof person.licenseNumber !== "string") {
@@ -174,6 +248,22 @@ function migrate(db: Database) {
     db.settings.pointsPerRupees = 100;
     changed = true;
   }
+  if (typeof db.settings.loyaltyPointsEnabled !== "boolean") {
+    db.settings.loyaltyPointsEnabled = true;
+    changed = true;
+  }
+  if (typeof db.settings.festivalThemeEnabled !== "boolean") {
+    db.settings.festivalThemeEnabled = false;
+    changed = true;
+  }
+  if (!["default", "onam", "vishu", "christmas", "eid", "new_year"].includes(db.settings.activeFestivalTheme ?? "")) {
+    db.settings.activeFestivalTheme = "default";
+    changed = true;
+  }
+  if (!db.settings.festivalHeroes || typeof db.settings.festivalHeroes !== "object") {
+    db.settings.festivalHeroes = {};
+    changed = true;
+  }
   if (!db.settings.district) {
     db.settings.district = "Alappuzha";
     changed = true;
@@ -206,6 +296,10 @@ function migrate(db: Database) {
     db.settings.media.paymentNote = DEFAULT_MEDIA.paymentNote;
     changed = true;
   }
+  if (typeof db.settings.media.paymentUpi !== "string") {
+    db.settings.media.paymentUpi = "";
+    changed = true;
+  }
   if (!db.settings.features) {
     db.settings.features = { ...DEFAULT_FEATURES, show_offer_banner: db.settings.movingBannerEnabled !== false };
     changed = true;
@@ -213,6 +307,12 @@ function migrate(db: Database) {
   for (const key of FEATURE_KEYS) {
     if (typeof db.settings.features[key] !== "boolean") {
       db.settings.features[key] = DEFAULT_FEATURES[key];
+      changed = true;
+    }
+  }
+  for (const key of ["show_voice_mascot", "enable_mascot_voice"]) {
+    if (key in db.settings.features) {
+      delete (db.settings.features as Record<string, unknown>)[key];
       changed = true;
     }
   }
@@ -261,8 +361,129 @@ function migrate(db: Database) {
       customer.address = customer.location?.locality || "";
       changed = true;
     }
+    if (typeof customer.emailVerified !== "boolean") {
+      customer.emailVerified = true;
+      changed = true;
+    }
   }
-  for (const key of ["partners", "partnerRequests", "passwordResets", "loyaltyClaims", "loyaltyLedger"] as const) {
+  if (!Array.isArray(db.pendingSignups)) {
+    db.pendingSignups = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.realEstateListings)) {
+    db.realEstateListings = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.buySellListings)) {
+    db.buySellListings = [];
+    changed = true;
+  }
+  for (const key of ["travelAgencies", "travelBookings", "travelReviews", "nearbyVehicles", "vehicleReviews", "matrimonyProfiles", "matrimonyPhotoRequests", "matrimonyInterests", "matrimonyShortlists", "jobPosts", "jobReports", "visitCounts"] as const) {
+    if (!Array.isArray(db[key])) {
+      db[key] = [];
+      changed = true;
+    }
+  }
+  if (!db.settings.matrimony || (db.settings.matrimony.mode !== "free" && db.settings.matrimony.mode !== "paid") || typeof db.settings.matrimony.fee !== "number") {
+    const current = db.settings.matrimony;
+    db.settings.matrimony = {
+      enabled: current?.enabled !== false,
+      mode: current?.mode === "paid" ? "paid" : "free",
+      fee: typeof current?.fee === "number" ? Math.max(0, Math.round(current.fee)) : 499,
+      promoEnabled: current?.promoEnabled === true,
+      promoDays: typeof current?.promoDays === "number" ? Math.max(0, Math.round(current.promoDays)) : 0,
+      promoStartedAt: typeof current?.promoStartedAt === "string" ? current.promoStartedAt : "",
+      promoFreeCount: typeof current?.promoFreeCount === "number" ? Math.max(0, Math.round(current.promoFreeCount)) : 0,
+      lockStar: current?.lockStar !== false,
+      lockAddress: current?.lockAddress !== false,
+      lockPhoto: current?.lockPhoto !== false,
+      lockMobile: true,
+    };
+    changed = true;
+  }
+  if (db.settings.matrimony && typeof db.settings.matrimony.lockStar !== "boolean") {
+    db.settings.matrimony.lockStar = true;
+    db.settings.matrimony.lockAddress = true;
+    db.settings.matrimony.lockPhoto = true;
+    db.settings.matrimony.lockMobile = true;
+    changed = true;
+  }
+  for (const profile of db.matrimonyProfiles ?? []) {
+    const textDefaults: Record<string, string> = {
+      dob: "", height: "", maritalStatus: "", star: "", rasi: "", religion: "", caste: "", motherTongue: "", diet: "",
+      company: "", income: "", workLocation: "", fatherName: "", fatherOccupation: "", motherName: "", motherOccupation: "",
+      siblings: "", familyType: "", houseName: "", address: "", state: "Kerala",
+    };
+    for (const [key, value] of Object.entries(textDefaults)) {
+      if (typeof (profile as unknown as Record<string, unknown>)[key] !== "string") {
+        (profile as unknown as Record<string, string>)[key] = value;
+        changed = true;
+      }
+    }
+    if (typeof profile.starLocked !== "boolean") {
+      profile.starLocked = true;
+      changed = true;
+    }
+    if (typeof profile.addressLocked !== "boolean") {
+      profile.addressLocked = true;
+      changed = true;
+    }
+    if ((profile.gender === "male" || profile.gender === "female") && profile.lookingFor !== (profile.gender === "male" ? "female" : "male")) {
+      profile.lookingFor = profile.gender === "male" ? "female" : "male";
+      changed = true;
+    }
+  }
+  for (const request of db.matrimonyPhotoRequests ?? []) {
+    if (request.field !== "photo" && request.field !== "star" && request.field !== "address") {
+      request.field = "photo";
+      changed = true;
+    }
+  }
+  if (!db.settings.jobs || typeof db.settings.jobs.fee !== "number" || typeof db.settings.jobs.durationDays !== "number" || typeof db.settings.jobs.yearlyFreeQuota !== "number" || typeof db.settings.jobs.reportThreshold !== "number" || !Array.isArray(db.settings.jobs.bannedOwnerIds)) {
+    const current = db.settings.jobs;
+    db.settings.jobs = {
+      enabled: current?.enabled !== false,
+      fee: typeof current?.fee === "number" ? Math.max(0, Math.round(current.fee)) : 199,
+      durationDays: typeof current?.durationDays === "number" ? Math.max(1, Math.round(current.durationDays)) : 30,
+      yearlyFreeQuota: typeof current?.yearlyFreeQuota === "number" ? Math.max(0, Math.round(current.yearlyFreeQuota)) : 2,
+      quotaPeriod: current?.quotaPeriod === "rolling" ? "rolling" : "calendar",
+      reportThreshold: typeof current?.reportThreshold === "number" ? Math.max(1, Math.round(current.reportThreshold)) : 3,
+      bannedOwnerIds: Array.isArray(current?.bannedOwnerIds) ? current.bannedOwnerIds.filter((item) => typeof item === "string") : [],
+    };
+    changed = true;
+  }
+  if (db.settings.jobs && db.settings.jobs.quotaPeriod !== "calendar" && db.settings.jobs.quotaPeriod !== "rolling") {
+    db.settings.jobs.quotaPeriod = "calendar";
+    changed = true;
+  }
+  if (!db.settings.vehicles || typeof db.settings.vehicles.callEnabled !== "boolean" || typeof db.settings.vehicles.whatsappEnabled !== "boolean") {
+    db.settings.vehicles = {
+      callEnabled: db.settings.vehicles?.callEnabled !== false,
+      whatsappEnabled: db.settings.vehicles?.whatsappEnabled !== false,
+    };
+    changed = true;
+  }
+  if (!db.settings.buySell || typeof db.settings.buySell.freeTrialDays !== "number" || typeof db.settings.buySell.paidFee !== "number" || typeof db.settings.buySell.paidDurationDays !== "number" || typeof db.settings.buySell.enabled !== "boolean") {
+    const current = db.settings.buySell;
+    const trial = typeof current?.freeTrialDays === "number" ? current.freeTrialDays : 10;
+    const paidDays = typeof current?.paidDurationDays === "number" ? current.paidDurationDays : 30;
+    db.settings.buySell = {
+      enabled: current?.enabled !== false,
+      freeTrialDays: Math.min(10, Math.max(1, Math.round(trial))),
+      paidFee: typeof current?.paidFee === "number" ? Math.max(0, Math.round(current.paidFee)) : 199,
+      paidDurationDays: Math.max(1, Math.round(paidDays)),
+    };
+    changed = true;
+  }
+  if (!db.settings.realEstate || typeof db.settings.realEstate.fee !== "number" || typeof db.settings.realEstate.durationDays !== "number" || typeof db.settings.realEstate.enabled !== "boolean") {
+    db.settings.realEstate = {
+      enabled: db.settings.realEstate?.enabled !== false,
+      fee: typeof db.settings.realEstate?.fee === "number" ? db.settings.realEstate.fee : 499,
+      durationDays: typeof db.settings.realEstate?.durationDays === "number" ? db.settings.realEstate.durationDays : 30,
+    };
+    changed = true;
+  }
+  for (const key of ["partners", "partnerRequests", "passwordResets", "loyaltyClaims", "loyaltyLedger", "marketingPackages", "marketingInquiries", "orders", "supportChats"] as const) {
     if (!Array.isArray(db[key])) {
       db[key] = [];
       changed = true;
@@ -276,6 +497,14 @@ function migrate(db: Database) {
     }
     if (!vendor.shopCode) {
       vendor.shopCode = String(index + 1).padStart(3, "0");
+      changed = true;
+    }
+    if (typeof vendor.whatsappOrderEnabled !== "boolean") {
+      vendor.whatsappOrderEnabled = false;
+      changed = true;
+    }
+    if (typeof vendor.inAppOrderEnabled !== "boolean") {
+      vendor.inAppOrderEnabled = true;
       changed = true;
     }
     if (!vendor.district) {
@@ -299,13 +528,18 @@ function migrate(db: Database) {
     });
     changed = true;
   }
+  if (applyMonetization(db)) changed = true;
   return changed;
 }
 
 export function readDb(): Database {
   ensureFile();
-  const db = JSON.parse(readFileSync(DB_PATH, "utf8")) as Database;
-  if (migrate(db)) writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf8");
+  const raw = readFileSync(DB_PATH, "utf8");
+  const db = JSON.parse(raw) as Database;
+  if (migrate(db)) {
+    const next = JSON.stringify(db, null, 2);
+    if (next !== raw) writeFileSync(DB_PATH, next, "utf8");
+  }
   return db;
 }
 

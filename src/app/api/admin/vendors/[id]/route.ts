@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { photoAllowance, productAllowance } from "@/lib/catalog";
 import { readDb, updateDb, withCategoryName } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin, requireSuperAdmin } from "@/lib/session";
 import { todayInKolkata } from "@/lib/pro";
 import type { VendorStatus } from "@/lib/types";
 
@@ -39,6 +39,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (body?.verified === true && planType !== "pro") {
     return NextResponse.json({ error: "The verified tick is only granted with a paid Pro plan" }, { status: 400 });
   }
+  const badge = body?.is_verified_badge ?? body?.isVerifiedBadge;
+  if (typeof badge === "boolean" && !(await requireSuperAdmin())) {
+    return NextResponse.json({ error: "Only the Super Admin can change the verified tick." }, { status: 403 });
+  }
   let found = false;
   await updateDb((db) => {
     const v = db.vendors.find((x) => x.id === id);
@@ -54,6 +58,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         v.verified = false;
         v.verifiedUntil = "";
       }
+      if (typeof badge === "boolean") v.isVerifiedBadge = badge;
+      const priority = body?.listing_priority ?? body?.listingPriority;
+      if (priority != null && priority !== "") {
+        const rank = Math.round(Number(priority));
+        if (Number.isFinite(rank)) v.listingPriority = Math.max(0, Math.min(99, rank));
+      }
+      if (typeof body?.blacklisted === "boolean") {
+        v.blacklisted = body.blacklisted;
+        for (const partner of db.partners.filter((item) => item.vendorId === v.id)) partner.blacklisted = body.blacklisted;
+        if (body.blacklisted) {
+          const ids = new Set(db.partners.filter((item) => item.vendorId === v.id).map((item) => item.id));
+          db.sessions = db.sessions.filter((session) => !ids.has(session.userId));
+        }
+      }
+      const whatsappOrders = body?.whatsapp_order_enabled ?? body?.whatsappOrderEnabled;
+      const inAppOrders = body?.in_app_order_enabled ?? body?.inAppOrderEnabled;
+      if (typeof whatsappOrders === "boolean") v.whatsappOrderEnabled = whatsappOrders;
+      if (typeof inAppOrders === "boolean") v.inAppOrderEnabled = inAppOrders;
       if (body?.name != null) v.name = String(body.name).trim().slice(0, 120);
       if (body?.phone != null) v.phone = String(body.phone).slice(0, 20);
       if (body?.address != null) v.address = String(body.address).slice(0, 200);

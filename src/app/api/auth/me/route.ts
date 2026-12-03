@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ageFromDob } from "@/lib/age";
 import { publicCustomer, readDb } from "@/lib/db";
+import { customerPoints, loyaltyEnabled } from "@/lib/loyalty";
 import { getSession } from "@/lib/session";
 
 export async function GET() {
@@ -21,6 +22,6 @@ export async function GET() {
   }
   const customer = db.customers.find((c) => c.id === session.userId);
   if (!customer || customer.blocked) return NextResponse.json({ user: null, role: null });
-  const points = db.loyaltyLedger.filter((e) => e.customerId === customer.id).reduce((sum, e) => sum + e.points, 0);
-  return NextResponse.json({ role: "customer", user: { ...publicCustomer(customer), age: ageFromDob(customer.dob), points } });
+  const points = customerPoints(db.loyaltyLedger, customer.id);
+  return NextResponse.json({ role: "customer", user: { ...publicCustomer(customer), age: ageFromDob(customer.dob), points }, loyaltyPointsEnabled: loyaltyEnabled(db.settings) });
 }

@@ -7,6 +7,8 @@ import { PhotoPaywall } from "@/components/PhotoPaywall";
 import { Stars } from "@/components/Stars";
 import { VerifiedTick } from "@/components/VerifiedTick";
 import { mapsDirectionsUrl } from "@/lib/media";
+import { recordView } from "@/lib/client-visit";
+import { useAppName } from "@/components/BrandingProvider";
 import { usePlace } from "@/hooks/usePlace";
 
 type Person = {
@@ -25,6 +27,7 @@ type Person = {
   reviewCount: number;
   distanceKm: number | null;
   proVerified: boolean;
+  isVerifiedBadge?: boolean;
   isAvailable: boolean;
   latitude: number;
   longitude: number;
@@ -42,6 +45,7 @@ type Review = { id: string; customerName: string; stars: number; comment: string
 
 export default function FreelancerProfilePage() {
   const params = useParams<{ id: string }>();
+  const appName = useAppName();
   const placeState = usePlace();
   const [person, setPerson] = useState<Person | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -72,6 +76,7 @@ export default function FreelancerProfilePage() {
         }
         setPerson(data.freelancer);
         setReviews(data.reviews ?? []);
+        if (data.freelancer?.id) recordView("freelancer", data.freelancer.id);
       })
       .catch(() => setError("Profile could not be loaded."));
   }
@@ -142,7 +147,7 @@ export default function FreelancerProfilePage() {
 
   if (!person) return <div className="px-4 py-8 text-sm text-slate-500">{error || "Loading profile…"}</div>;
   const digits = person.whatsappNumber.replace(/\D/g, "");
-  const wa = digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${person.fullName}, I found your ${person.subcategoryName} profile on Cherthala Hub.`)}` : "";
+  const wa = digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${person.fullName}, I found your ${person.subcategoryName} profile on ${appName}.`)}` : "";
 
   return (
     <div className="px-3 py-4">
@@ -150,7 +155,7 @@ export default function FreelancerProfilePage() {
       <div className="mt-2 overflow-hidden rounded-3xl bg-white shadow-[0_8px_18px_rgba(18,55,110,0.08)]">
         <div className="h-44 bg-slate-200 bg-cover bg-center" style={person.profilePhotoUrl ? { backgroundImage: `url(${person.profilePhotoUrl})` } : undefined} />
         <div className="p-3">
-          <h1 className="flex items-center gap-1.5 text-xl font-bold">{person.fullName}{person.proVerified ? <VerifiedTick /> : null}</h1>
+          <h1 className="flex items-center gap-1.5 text-xl font-bold">{person.fullName}{person.isVerifiedBadge ? <VerifiedTick /> : null}</h1>
           <p className="mt-1 text-[11px] font-semibold text-sky-800">{person.subcategoryName}</p>
           <p className="mt-1 text-[12px] text-slate-500">
             {person.distanceKm != null ? `${person.distanceKm} km · ` : ""}{person.locality}, {person.district}

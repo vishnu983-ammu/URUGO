@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ageFromDob } from "@/lib/age";
 import { publicCustomer, readDb, updateDb } from "@/lib/db";
+import { customerPoints } from "@/lib/loyalty";
 import { requireAdmin } from "@/lib/session";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const db = readDb();
   const customer = db.customers.find((item) => item.id === id);
   if (!customer) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const points = db.loyaltyLedger.filter((entry) => entry.customerId === id).reduce((sum, entry) => sum + entry.points, 0);
+  const points = customerPoints(db.loyaltyLedger, id);
   return NextResponse.json({
     customer: { ...publicCustomer(customer), age: ageFromDob(customer.dob), points },
     claims: db.loyaltyClaims.filter((item) => item.customerId === id),

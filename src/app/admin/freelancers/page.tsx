@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminChrome } from "@/components/AdminChrome";
+import { BadgeToggle } from "@/components/VerifiedTick";
 import { ServiceAreaFields, type ServiceDraft } from "@/components/ServiceAreaFields";
 import type { Freelancer, FreelancerSubcategory } from "@/lib/types";
 
@@ -34,7 +35,7 @@ export default function AdminFreelancersPage() {
   const [notice, setNotice] = useState("");
 
   const load = useCallback(() => {
-    fetch("/api/admin/freelancers")
+    fetch("/api/admin/freelancers", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         setSubs(d.subcategories ?? []);
@@ -221,6 +222,8 @@ export default function AdminFreelancersPage() {
                 <td className="px-2 py-3 text-xs">{person.locality}, {person.district}</td>
                 <td className="px-2 py-3 text-xs">{person.status} · {person.planType === "pro" ? `Pro until ${person.verifiedUntil}` : "Free"}{person.isAvailable ? " · Available" : " · Unavailable"}</td>
                 <td className="px-2 py-3 text-right">
+                  <span className="mr-3 inline-block align-middle"><BadgeToggle on={person.isVerifiedBadge === true} onChange={(next) => void patchPerson(person.id, { is_verified_badge: next })} /></span>
+                  <label className="mr-3 text-xs font-semibold">Priority <input type="number" min={0} max={99} defaultValue={person.listingPriority ?? 0} onBlur={(e) => void patchPerson(person.id, { listing_priority: Number(e.target.value) })} className="w-14 rounded-lg border px-1 py-1 font-normal" /></label>
                   <button type="button" className="mr-2 text-blue-800" onClick={() => patchPerson(person.id, { status: person.status === "approved" ? "pending" : "approved" })}>{person.status === "approved" ? "Unapprove" : "Approve"}</button>
                   {person.planType === "pro" ? <button type="button" className="mr-2 text-blue-800" onClick={() => patchPerson(person.id, { plan_type: "free" })}>Revoke Pro</button> : (
                     <form className="mr-2 inline-flex gap-1" onSubmit={(e) => { e.preventDefault(); const until = new FormData(e.currentTarget).get("until"); patchPerson(person.id, { plan_type: "pro", verified_until: until }); }}>

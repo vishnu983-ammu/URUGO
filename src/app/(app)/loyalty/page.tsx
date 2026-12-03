@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LoadError } from "@/components/LoadError";
+import { fetchJson } from "@/lib/client-fetch";
 import type { LoyaltyClaim } from "@/lib/types";
 
 export default function LoyaltyPage() {
@@ -11,14 +13,20 @@ export default function LoyaltyPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [needAuth, setNeedAuth] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   function load() {
-    fetch("/api/loyalty/claims").then(async (r) => {
-      if (r.status === 401) {
+    setFailed(false);
+    void fetchJson<{ points?: number; rule?: number; claims?: LoyaltyClaim[] }>("/api/loyalty/claims", {}).then(({ ok, status, data }) => {
+      if (status === 401) {
         setNeedAuth(true);
         return;
       }
-      const data = await r.json();
+      if (!ok) {
+        setFailed(true);
+        setClaims([]);
+        return;
+      }
       setPoints(data.points ?? 0);
       setRule(data.rule ?? 100);
       setClaims(data.claims ?? []);
@@ -82,6 +90,7 @@ export default function LoyaltyPage() {
     <div className="px-4 py-6">
       <h1 className="text-2xl font-bold">Loyalty</h1>
       <p className="mt-1 text-sm text-slate-500">{points} approved points. 1 point for every ₹{rule}. Pending claims are not counted.</p>
+      {failed ? <LoadError onRetry={load} /> : null}
       <form onSubmit={submit} className="mt-4 space-y-3 rounded-3xl bg-white p-4 shadow-sm">
         <input name="shopCode" required placeholder="Shop code, e.g. 001" className="w-full rounded-xl border border-blue-100 px-3 py-3" />
         <button type="button" onClick={scanCode} className="w-full rounded-2xl border border-blue-100 py-3 text-sm font-semibold text-blue-800">Scan the shop QR</button>

@@ -14,10 +14,16 @@ export async function GET() {
       + db.freelancers.filter((person) => person.status === "pending").length
       + db.partnerRequests.filter((item) => item.status === "pending").length
       + db.loyaltyClaims.filter((item) => item.status === "pending").length
-      + db.photoUpgrades.filter((item) => item.status === "pending_approval").length,
+      + db.photoUpgrades.filter((item) => item.status === "pending_approval").length
+      + db.paymentUpgradeRequests.filter((item) => item.status === "pending").length,
     banners: db.banners.filter((banner) => bannerIsLive(banner)).length,
     notifications: db.notifications.length,
     categories: db.categories.filter((c) => c.active).length,
     movingBannerEnabled: db.settings.movingBannerEnabled,
+    paymentReceived: db.paymentUpgradeRequests.filter((item) => item.status === "pending").length
+      + (db.realEstateListings ?? []).filter((item) => item.status === "pending" || item.pendingRenewal).length
+      + (db.buySellListings ?? []).filter((item) => item.status === "pending" || item.pendingUpgrade).length
+      + (db.matrimonyProfiles ?? []).filter((item) => item.status === "pending_payment").length
+      + (db.jobPosts ?? []).filter((item) => item.status === "pending_payment").length,
   });
 }

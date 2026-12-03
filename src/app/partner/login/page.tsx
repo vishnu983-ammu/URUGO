@@ -35,10 +35,10 @@ export default function PartnerLoginPage() {
         <p className="text-xs font-semibold tracking-wide text-blue-700">CHERTHALA · PARTNER</p>
         <h1 className="mt-1 text-2xl font-bold">Business sign in</h1>
         <p className="mt-1 text-sm text-slate-500">Accounts are created by admin after an inquiry is approved.</p>
-        <label className="mt-5 block text-sm font-medium">Email<input name="email" type="email" required className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3" /></label>
-        <label className="mt-3 block text-sm font-medium">Password<input name="password" type="password" required className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3" /></label>
+        <label className="mt-5 block text-sm font-medium">Email<input suppressHydrationWarning name="email" type="email" required className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3" /></label>
+        <label className="mt-3 block text-sm font-medium">Password<input suppressHydrationWarning name="password" type="password" required className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3" /></label>
         {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
-        <button className="mt-5 w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white">Sign in</button>
+        <button suppressHydrationWarning className="mt-5 w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white">Sign in</button>
         <p className="mt-4 text-sm"><Link href="/apply" className="font-semibold text-blue-700">Request a partner account</Link></p>
         <p className="mt-2 text-xs text-slate-400">Demo shop login: partner@cherthala.hub / Partner@2026</p>
       </form>

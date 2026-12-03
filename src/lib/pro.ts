@@ -18,3 +18,15 @@ export function compareProRatingDistance<T extends { planType?: string; verified
   if (rating) return rating;
   return (a.distanceKm ?? 999) - (b.distanceKm ?? 999);
 }
+
+export function hasVerifiedBadge(record: { isVerifiedBadge?: boolean } | null | undefined) {
+  return record?.isVerifiedBadge === true;
+}
+
+export function compareListing<T extends { isVerifiedBadge?: boolean; listingPriority?: number; planType?: string; verified?: boolean; isVerified?: boolean; verifiedUntil?: string; rating?: number; ratingAvg?: number; distanceKm?: number | null }>(a: T, b: T) {
+  const badge = Number(hasVerifiedBadge(b)) - Number(hasVerifiedBadge(a));
+  if (badge) return badge;
+  const priority = (b.listingPriority ?? 0) - (a.listingPriority ?? 0);
+  if (priority) return priority;
+  return compareProRatingDistance(a, b);
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { unitModeOf } from "@/lib/catalog";
 import type { Product } from "@/lib/types";
 
 async function compress(file: File) {
@@ -16,6 +17,7 @@ async function compress(file: File) {
 export function ProductForm({ product, onSave }: { product?: Product | null; onSave: (body: Record<string, unknown>) => Promise<void> }) {
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "");
+  const [mode, setMode] = useState<"kg" | "pack">(product ? unitModeOf(product) : "kg");
   const [price, setPrice] = useState(product ? String(product.price) : "");
   const [offer, setOffer] = useState(product?.offerPrice != null ? String(product.offerPrice) : "");
   const [special, setSpecial] = useState(Boolean(product?.isSpecialOffer));
@@ -32,6 +34,7 @@ export function ProductForm({ product, onSave }: { product?: Product | null; onS
         id: product?.id,
         name,
         unit,
+        unit_mode: mode,
         price: Number(price),
         offer_price: offer,
         is_special_offer: special,
@@ -51,7 +54,13 @@ export function ProductForm({ product, onSave }: { product?: Product | null; onS
       </label>
       {image ? <img src={image} alt="" className="h-16 w-16 rounded-xl object-cover" /> : null}
       <input required placeholder="Product name, e.g. Onion" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl border border-blue-100 px-3 py-3" />
-      <input required placeholder="Unit, e.g. 1 kg" value={unit} onChange={(e) => setUnit(e.target.value)} className="rounded-xl border border-blue-100 px-3 py-3" />
+      <input required placeholder="Unit, e.g. 1 kg or kg" value={unit} onChange={(e) => setUnit(e.target.value)} className="rounded-xl border border-blue-100 px-3 py-3" />
+      <label className="text-sm font-semibold">How customers order it
+        <select value={mode} onChange={(e) => setMode(e.target.value === "pack" ? "pack" : "kg")} className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3">
+          <option value="kg">By weight (kg)</option>
+          <option value="pack">By pack</option>
+        </select>
+      </label>
       <input required type="number" min="0" step="0.01" placeholder="MRP rate (₹)" value={price} onChange={(e) => setPrice(e.target.value)} className="rounded-xl border border-blue-100 px-3 py-3" />
       <input type="number" min="0" step="0.01" placeholder="Selling / offer price (₹)" value={offer} onChange={(e) => setOffer(e.target.value)} className="rounded-xl border border-blue-100 px-3 py-3" />
       <fieldset className="rounded-xl border border-blue-100 p-3 text-sm">

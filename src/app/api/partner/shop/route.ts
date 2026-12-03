@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { categoryMode, photoAllowance, photoLimits, productAllowance, productLimits } from "@/lib/catalog";
+import { deliverySettingsOf } from "@/lib/delivery";
 import { readDb, updateDb } from "@/lib/db";
+import { FEATURE_BENEFITS, FEATURE_KEYS, FEATURE_LABELS, entitlementLive, monetizationOf, ruleFor } from "@/lib/monetization";
+import { formatShopCode, partnerPoints } from "@/lib/loyalty";
 import { requirePartner } from "@/lib/session";
 import type { OpeningHours } from "@/lib/types";
 
@@ -14,8 +17,11 @@ export async function GET() {
   const plan = db.plans.find((p) => p.id === shop.planId) ?? null;
   const photos = photoLimits(db.settings.media, category);
   const products = productLimits(db.settings.media, category);
+  const settings = monetizationOf(db.settings);
+  const categoryId = category?.id ?? "";
   return NextResponse.json({
-    shop: { ...shop, categoryMode: mode, categoryName: category?.name ?? shop.category },
+    shop: { ...shop, categoryMode: mode, categoryName: category?.name ?? shop.category, shopCode: formatShopCode(shop.shopCode) },
+    loyaltyPoints: partnerPoints(db.loyaltyLedger, shop.id),
     plan,
     categoryMode: mode,
     productUsage: { used: shop.products.length, limit: productAllowance(shop.productQuota, db.settings.media, category) },
@@ -23,6 +29,15 @@ export async function GET() {
     photoLimit: photoAllowance(shop.photoQuota, db.settings.media, category),
     proPhotoLimit: photos.pro,
     media: db.settings.media,
+    monetization: {
+      labels: FEATURE_LABELS,
+      rules: Object.fromEntries(FEATURE_KEYS.map((key) => [key, ruleFor(settings, key, categoryId)])),
+      benefits: FEATURE_BENEFITS,
+      live: Object.fromEntries(FEATURE_KEYS.map((key) => [key, entitlementLive(shop, key)])),
+    },
+    rejectedUpgrades: db.paymentUpgradeRequests.filter((item) => item.shopId === shop.id && item.status === "rejected").sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3),
+    pendingUpgrades: db.paymentUpgradeRequests.filter((item) => item.shopId === shop.id && item.status === "pending"),
+    alerts: db.expiryAlerts.filter((alert) => alert.audience === "partner" && alert.shopId === shop.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8),
   });
 }
 
@@ -68,6 +83,43 @@ export async function PATCH(req: Request) {
     if (typeof body?.manuallyClosed === "boolean") shop.manuallyClosed = body.manuallyClosed;
     if (body?.hours && typeof body.hours === "object") shop.hours = body.hours as OpeningHours;
     if (Array.isArray(body?.gallery)) shop.gallery = (body.gallery as string[]).filter(Boolean);
+    const delivery = readDelivery(body, shop);
+    if (delivery) {
+      shop.hasDelivery = delivery.hasDelivery;
+      shop.maxDeliveryKm = delivery.maxDeliveryKm;
+      shop.freeDeliveryKm = delivery.freeDeliveryKm;
+      shop.isPaidDeliveryEnabled = delivery.isPaidDeliveryEnabled;
+      shop.paidDeliveryBaseFee = delivery.paidDeliveryBaseFee;
+      shop.perKmCharge = delivery.perKmCharge;
+    }
   });
   return NextResponse.json({ ok: true });
+}
+
+function readDelivery(body: Record<string, unknown> | null, shop: { hasDelivery?: boolean; maxDeliveryKm?: number; freeDeliveryKm?: number; isPaidDeliveryEnabled?: boolean; paidDeliveryBaseFee?: number; perKmCharge?: number }) {
+  if (!body) return null;
+  const touched = ["has_delivery", "hasDelivery", "max_delivery_km", "maxDeliveryKm", "free_delivery_km", "freeDeliveryKm", "is_paid_delivery_enabled", "isPaidDeliveryEnabled", "paid_delivery_base_fee", "paidDeliveryBaseFee", "per_km_charge", "perKmCharge"].some((key) => key in body);
+  if (!touched) return null;
+  const current = deliverySettingsOf(shop);
+  const hasDelivery = booleanField(body, "has_delivery", "hasDelivery", current.hasDelivery);
+  const maxDeliveryKm = numberField(body, "max_delivery_km", "maxDeliveryKm", current.maxDeliveryKm);
+  const freeDeliveryKm = numberField(body, "free_delivery_km", "freeDeliveryKm", current.freeDeliveryKm);
+  return deliverySettingsOf({
+    hasDelivery,
+    maxDeliveryKm,
+    freeDeliveryKm: Math.min(freeDeliveryKm, maxDeliveryKm),
+    isPaidDeliveryEnabled: booleanField(body, "is_paid_delivery_enabled", "isPaidDeliveryEnabled", current.isPaidDeliveryEnabled),
+    paidDeliveryBaseFee: numberField(body, "paid_delivery_base_fee", "paidDeliveryBaseFee", current.paidDeliveryBaseFee),
+    perKmCharge: numberField(body, "per_km_charge", "perKmCharge", current.perKmCharge),
+  });
+}
+
+function booleanField(body: Record<string, unknown>, snake: string, camel: string, fallback: boolean) {
+  const value = body[snake] ?? body[camel];
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function numberField(body: Record<string, unknown>, snake: string, camel: string, fallback: number) {
+  const value = body[snake] ?? body[camel];
+  return value == null || value === "" ? fallback : Number(value);
 }

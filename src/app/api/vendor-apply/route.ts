@@ -33,6 +33,8 @@ export async function POST(req: Request) {
     products: [],
     offers: [],
     status: "pending" as const,
+    verified: false,
+    isVerifiedBadge: false,
     ratingAvg: 0,
     ratingCount: 0,
     createdAt: new Date().toISOString(),

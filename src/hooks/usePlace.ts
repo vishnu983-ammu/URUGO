@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { canonicalDistrict } from "@/lib/districts";
 
 const STORAGE_KEY = "chl_place";
 const STALE_MS = 15 * 60 * 1000;
@@ -32,14 +33,22 @@ export function usePlace() {
   }, [place]);
 
   const apply = useCallback((next: SavedPlace) => {
-    setPlace(next);
-    setStatus(next.source === "manual" ? "manual" : "ready");
+    const district = canonicalDistrict(next.district);
+    if (!district) {
+      setStatus("failed");
+      setMessage("That place is not a Kerala district we cover. Choose one below.");
+      return;
+    }
+    const saved = { ...next, district };
+    setPlace(saved);
+    setStatus(saved.source === "manual" ? "manual" : "ready");
     setMessage("");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   }, []);
 
-  const locate = useCallback(async (force: boolean, quiet = false) => {
-    if (!navigator.geolocation) {
+  const locate = useCallback(async (_force: boolean, quiet = false) => {
+    const capacitor = (window as unknown as { Capacitor?: { Plugins?: { Geolocation?: { getCurrentPosition: (options: { enableHighAccuracy: boolean; timeout: number; maximumAge: number }) => Promise<{ coords: { latitude: number; longitude: number } }> } } } }).Capacitor?.Plugins?.Geolocation;
+    if (!capacitor && !navigator.geolocation) {
       setStatus("failed");
       setPermission("Unavailable");
       setMessage("This browser cannot read a device location. You can choose a district instead.");
@@ -62,8 +71,7 @@ export function usePlace() {
       setMessage("Location access is blocked. Allow it in the browser settings to see your district, or choose one below.");
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
+    const onFix = async (pos: { coords: { latitude: number; longitude: number } }) => {
         setPermission("Allowed");
         const res = await fetch("/api/location/resolve", {
           method: "POST",
@@ -84,7 +92,7 @@ export function usePlace() {
           setMessage(`${data.locality || "This place"} is outside Kerala. Choose a district we cover, or open the app when you are back in Kerala.`);
           return;
         }
-        apply({
+        const next: SavedPlace = {
           latitude: data.latitude,
           longitude: data.longitude,
           district: data.district,
@@ -92,9 +100,22 @@ export function usePlace() {
           municipality: data.municipality,
           source: "gps",
           updatedAt: new Date().toISOString(),
-        });
-      },
-      (error) => {
+        };
+        const current = placeRef.current;
+        if (
+          current?.source === "gps"
+          && current.latitude === next.latitude
+          && current.longitude === next.longitude
+          && current.district === next.district
+          && current.locality === next.locality
+        ) {
+          placeRef.current = { ...current, updatedAt: next.updatedAt };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(placeRef.current));
+          return;
+        }
+        apply(next);
+    };
+    const onError = (error: { code?: number }) => {
         if (quiet && placeRef.current) return;
         if (error.code === 1) {
           setPermission("Blocked");
@@ -109,9 +130,13 @@ export function usePlace() {
         }
         setStatus("failed");
         setMessage("Location could not be found. Check the signal and retry.");
-      },
-      { enableHighAccuracy: false, timeout: 12000, maximumAge: force ? 0 : 5 * 60 * 1000 },
-    );
+    };
+    const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+    if (capacitor) {
+      void capacitor.getCurrentPosition(options).then(onFix).catch(onError);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(onFix, onError, options);
   }, [apply]);
 
   const chooseManual = useCallback(async (district: string) => {
@@ -136,43 +161,55 @@ export function usePlace() {
     });
   }, [apply]);
 
+  const locateRef = useRef(locate);
+  locateRef.current = locate;
+
   useEffect(() => {
+    let stop = false;
     fetch("/api/districts")
       .then((r) => r.json())
       .then((d) => {
+        if (stop) return;
         setDistricts(d.districts ?? []);
         setGenericImage(d.genericImage ?? "");
       })
-      .catch(() => setMessage("District artwork could not be loaded."));
+      .catch(() => {
+        if (!stop) setMessage("District artwork could not be loaded.");
+      });
     let stored: SavedPlace | null = null;
     try {
       stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     } catch {
       stored = null;
     }
-    if (stored?.district && stored.source === "manual") {
-      setPlace(stored);
+    if (stored?.district && stored.source === "manual" && canonicalDistrict(stored.district)) {
+      setPlace({ ...stored, district: canonicalDistrict(stored.district) });
       setStatus("manual");
-      return;
+      return () => {
+        stop = true;
+      };
     }
-    const fresh = Boolean(stored?.district && Date.now() - Date.parse(stored.updatedAt) < STALE_MS);
-    if (fresh && stored) {
-      setPlace(stored);
-      setStatus("ready");
-    }
-    void locate(false, fresh);
-  }, [locate]);
+    void locateRef.current(true, false);
+    const giveUp = window.setTimeout(() => {
+      setStatus((current) => current === "detecting" ? "failed" : current);
+    }, 16000);
+    return () => {
+      stop = true;
+      window.clearTimeout(giveUp);
+    };
+  }, []);
 
   useEffect(() => {
     function onVisible() {
       if (document.visibilityState !== "visible") return;
-      if (!place || place.source !== "gps") return;
-      if (Date.now() - Date.parse(place.updatedAt) < STALE_MS) return;
-      void locate(false, true);
+      const current = placeRef.current;
+      if (!current || current.source !== "gps") return;
+      if (Date.now() - Date.parse(current.updatedAt) < STALE_MS) return;
+      void locateRef.current(false, true);
     }
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [locate, place]);
+  }, []);
 
   return { place, status, permission, message, districts, genericImage, locate, chooseManual };
 }

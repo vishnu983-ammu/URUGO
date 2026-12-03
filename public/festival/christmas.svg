@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="0.55" stop-color="#3d6d8c"/>
+      <stop offset="1" stop-color="#d7e4ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="860" height="480" fill="url(#sky)"/>
+  <g fill="#fff">
+    <circle cx="120" cy="80" r="3"/><circle cx="220" cy="140" r="2"/><circle cx="700" cy="70" r="3"/><circle cx="760" cy="160" r="2"/>
+    <path d="M160 40l4 12h12l-10 7 4 12-10-7-10 7 4-12-10-7h12z"/>
+  </g>
+  <path d="M430 70l90 120h-50l70 90h-55l75 100H300l75-100h-55l70-90h-50z" fill="#1f6b45"/>
+  <rect x="400" y="380" width="60" height="36" fill="#6b3a22"/>
+  <circle cx="430" cy="150" r="10" fill="#f2d26b"/>
+  <circle cx="390" cy="230" r="8" fill="#b4232a"/>
+  <circle cx="470" cy="250" r="8" fill="#f4f7fb"/>
+  <circle cx="430" cy="320" r="9" fill="#d4af57"/>
+  <ellipse cx="430" cy="450" rx="480" ry="50" fill="#f4f7fb"/>
+</svg>

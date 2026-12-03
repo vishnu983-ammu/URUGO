@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { readDb, withCategoryName } from "@/lib/db";
-import { ALAPPUZHA, distanceKm } from "@/lib/geo";
+import { canonicalDistrict, catalogFor, sameDistrict, textOrCoordinatesDistrict } from "@/lib/districts";
+import { distanceKm } from "@/lib/geo";
 import { isOpenNow } from "@/lib/hours";
-import { compareProRatingDistance, isProVerified } from "@/lib/pro";
+import { compareListing, isProVerified } from "@/lib/pro";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -18,10 +19,15 @@ export async function GET(req: Request) {
   const lat = latRaw ? Number(latRaw) : Number.NaN;
   const lng = lngRaw ? Number(lngRaw) : Number.NaN;
   const hasOrigin = Number.isFinite(lat) && Number.isFinite(lng);
-  const originLat = hasOrigin ? lat : ALAPPUZHA.lat;
-  const originLng = hasOrigin ? lng : ALAPPUZHA.lng;
+  const districtName = canonicalDistrict(searchParams.get("district") ?? "");
+  const centroid = districtName ? catalogFor(districtName) : null;
+  const originLat = hasOrigin ? lat : centroid && centroid.name !== "Kerala" ? centroid.lat : Number.NaN;
+  const originLng = hasOrigin ? lng : centroid && centroid.name !== "Kerala" ? centroid.lng : Number.NaN;
+  const canDistance = Number.isFinite(originLat) && Number.isFinite(originLng);
   const db = readDb();
-  let vendors = db.vendors.filter((v) => v.status === "approved");
+  let vendors = db.vendors.filter((v) => v.status === "approved" && v.blacklisted !== true);
+  if (districtName) vendors = vendors.filter((v) => sameDistrict(textOrCoordinatesDistrict(v.district || "", v.lat, v.lng), districtName));
+  else vendors = [];
   if (category) vendors = vendors.filter((v) => v.category === category);
   if (area) vendors = vendors.filter((v) => `${v.area} ${v.district ?? ""} ${v.address}`.toLowerCase().includes(area));
   if (q) {
@@ -34,13 +40,13 @@ export async function GET(req: Request) {
   let shaped = vendors.map((v) => ({
     ...withCategoryName(db, v),
     offers: v.offers.filter((o) => o.active !== false && (!o.endsAt || Date.parse(o.endsAt) >= now)),
-    distanceKm: distanceKm(originLat, originLng, v.lat, v.lng),
+    distanceKm: canDistance ? distanceKm(originLat, originLng, v.lat, v.lng) : null,
     openNow: isOpenNow(v),
     proVerified: isProVerified(v),
   }));
   if (open === "open") shaped = shaped.filter((v) => v.openNow === true);
   if (open === "closed") shaped = shaped.filter((v) => v.openNow === false);
-  shaped.sort(compareProRatingDistance);
+  shaped.sort(compareListing);
   const total = shaped.length;
   const start = (page - 1) * limit;
   return NextResponse.json({
@@ -48,6 +54,6 @@ export async function GET(req: Request) {
     total,
     page,
     limit,
-    origin: hasOrigin ? "you" : "alappuzha",
+    origin: hasOrigin ? "you" : districtName || "",
   });
 }

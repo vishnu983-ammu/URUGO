@@ -62,6 +62,7 @@ export default function CustomersPage() {
   return (
     <AdminChrome>
       <h1 className="text-2xl font-bold">Customers</h1>
+      <p className="mt-1 text-sm text-slate-500">Block or unblock a user for policy or fake-activity violations. A blocked user cannot sign in.</p>
       <p className="mt-1 text-sm text-slate-500">{shown.length} of {rows.length} accounts</p>
       <div className="mt-4 grid gap-2 rounded-2xl bg-white p-3 shadow-sm md:grid-cols-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, or email" className="rounded-xl border px-3 py-2 md:col-span-3" />

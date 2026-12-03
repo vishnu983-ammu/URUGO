@@ -44,6 +44,7 @@ export async function POST(req: Request) {
     isVerified: false,
     planType: "free",
     verifiedUntil: "",
+    isVerifiedBadge: false,
     rating: 0,
     reviewCount: 0,
     isAvailable: true,

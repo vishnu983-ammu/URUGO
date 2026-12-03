@@ -2,20 +2,45 @@
 
 import { useEffect, useState } from "react";
 import { AdminChrome } from "@/components/AdminChrome";
+import { BadgeToggle } from "@/components/VerifiedTick";
 import type { Partner, PartnerRequest } from "@/lib/types";
+
+type IssuedPartner = Omit<Partner, "passwordHash"> & { shopName?: string; isVerifiedBadge?: boolean; blacklisted?: boolean };
 
 export default function AdminPartnersPage() {
   const [requests, setRequests] = useState<PartnerRequest[]>([]);
-  const [partners, setPartners] = useState<Omit<Partner, "passwordHash">[]>([]);
+  const [partners, setPartners] = useState<IssuedPartner[]>([]);
   const [message, setMessage] = useState("");
 
   function load() {
-    fetch("/api/admin/partner-requests").then((r) => r.json()).then((d) => {
+    fetch("/api/admin/partner-requests", { cache: "no-store" }).then((r) => r.json()).then((d) => {
       setRequests(d.requests ?? []);
       setPartners(d.partners ?? []);
     });
   }
   useEffect(() => { load(); }, []);
+
+  async function setBadge(partner: IssuedPartner, on: boolean) {
+    const res = await fetch(`/api/admin/vendors/${partner.vendorId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_verified_badge: on }),
+    });
+    const data = await res.json();
+    setMessage(res.ok ? "Verified tick updated." : data.error ?? "Could not update the verified tick");
+    load();
+  }
+
+  async function setBlacklist(partner: IssuedPartner, on: boolean) {
+    const res = await fetch(`/api/admin/vendors/${partner.vendorId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ blacklisted: on }),
+    });
+    const data = await res.json();
+    setMessage(res.ok ? (on ? "Shop blacklisted." : "Shop restored.") : data.error ?? "Could not update the shop");
+    load();
+  }
 
   async function decide(id: string, action: "approve" | "reject", email?: string, password?: string) {
     const res = await fetch("/api/admin/partner-requests", {
@@ -55,7 +80,15 @@ export default function AdminPartnersPage() {
         {requests.filter((r) => r.status === "pending").length === 0 ? <p className="text-sm text-slate-500">No pending inquiries.</p> : null}
       </div>
       <h2 className="mt-6 font-bold">Issued accounts</h2>
-      <ul className="mt-2 space-y-2 text-sm">{partners.map((p) => <li key={p.id} className="rounded-xl bg-white p-3">{p.name} · {p.email}</li>)}</ul>
+      <ul className="mt-2 space-y-2 text-sm">{partners.map((p) => (
+        <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl bg-white p-3">
+          <span>{p.shopName || p.name} · {p.email}{p.blacklisted ? " · Blacklisted" : ""}</span>
+          <span className="flex items-center gap-2">
+            <BadgeToggle on={p.isVerifiedBadge === true} onChange={(next) => void setBadge(p, next)} />
+            <button type="button" onClick={() => void setBlacklist(p, p.blacklisted !== true)} className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">{p.blacklisted ? "Restore" : "Blacklist"}</button>
+          </span>
+        </li>
+      ))}</ul>
     </AdminChrome>
   );
 }

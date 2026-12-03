@@ -1,4 +1,4 @@
-import { KERALA_DISTRICTS, nearestDistrict, GENERIC_KERALA } from "./districts";
+import { GENERIC_KERALA, canonicalDistrict, nearestDistrict } from "./districts";
 
 export type ResolvedPlace = {
   inServiceArea: boolean;
@@ -10,32 +10,6 @@ export type ResolvedPlace = {
 };
 
 const cache = new Map<string, { at: number; place: ResolvedPlace }>();
-
-const DISTRICT_ALIASES: [string, string][] = [
-  ["thiruvananthapuram", "Thiruvananthapuram"],
-  ["trivandrum", "Thiruvananthapuram"],
-  ["kollam", "Kollam"],
-  ["quilon", "Kollam"],
-  ["pathanamthitta", "Pathanamthitta"],
-  ["alappuzha", "Alappuzha"],
-  ["alleppey", "Alappuzha"],
-  ["aleppey", "Alappuzha"],
-  ["kottayam", "Kottayam"],
-  ["idukki", "Idukki"],
-  ["ernakulam", "Ernakulam"],
-  ["thrissur", "Thrissur"],
-  ["trichur", "Thrissur"],
-  ["palakkad", "Palakkad"],
-  ["palghat", "Palakkad"],
-  ["malappuram", "Malappuram"],
-  ["kozhikode", "Kozhikode"],
-  ["calicut", "Kozhikode"],
-  ["wayanad", "Wayanad"],
-  ["kannur", "Kannur"],
-  ["cannanore", "Kannur"],
-  ["kasaragod", "Kasaragod"],
-  ["kasargod", "Kasaragod"],
-];
 
 export function roundCoord(value: number) {
   return Math.round(value * 10000) / 10000;
@@ -54,7 +28,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Resolved
     },
     next: { revalidate: 600 },
   }).catch(() => null);
-  if (!res || !res.ok) return null;
+  if (!res || !res.ok) return fallbackPlace(lat, lng);
   const data = await res.json().catch(() => null);
   const address = data?.address ?? {};
   const state = String(address.state ?? "");
@@ -72,9 +46,9 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Resolved
     cache.set(key, { at: Date.now(), place: outside });
     return outside;
   }
-  const district = matchDistrict(address);
-  if (!district || district === GENERIC_KERALA.name) return null;
-  const locality = firstText(address.town, address.village, address.suburb, address.city, address.hamlet, address.county);
+  const district = matchDistrict(address, lat, lng);
+  if (!district || district === GENERIC_KERALA.name) return fallbackPlace(lat, lng);
+  const locality = firstText(address.town, address.village, address.suburb, address.hamlet, address.city_district, address.city, address.county);
   const municipality = firstText(address.municipality, address.city, address.county, locality);
   const place: ResolvedPlace = {
     inServiceArea: true,
@@ -88,22 +62,29 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Resolved
   return place;
 }
 
-function matchDistrict(address: Record<string, string>) {
-  const named = String(address.state_district || address.county || "");
-  const fromName = alias(named);
-  if (fromName) return fromName;
+function matchDistrict(address: Record<string, string>, lat: number, lng: number) {
+  const named = canonicalDistrict(String(address.state_district || ""))
+    || canonicalDistrict(String(address.county || ""))
+    || canonicalDistrict(String(address.city || ""))
+    || canonicalDistrict(String(address.town || ""));
+  if (named) return named;
   const state = String(address.state ?? "");
   if (!/kerala/i.test(state)) return null;
-  const lat = Number(address.lat);
-  const lng = Number(address.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const nearest = nearestDistrict(lat, lng);
-  return KERALA_DISTRICTS.some((d) => d.name === nearest.name) ? nearest.name : null;
+  return nearest.name === GENERIC_KERALA.name ? null : nearest.name;
 }
 
-function alias(value: string) {
-  const hay = value.toLowerCase();
-  return DISTRICT_ALIASES.find(([needle]) => hay.includes(needle))?.[1] ?? null;
+function fallbackPlace(lat: number, lng: number): ResolvedPlace | null {
+  const nearest = nearestDistrict(lat, lng);
+  if (nearest.name === GENERIC_KERALA.name) return null;
+  return {
+    inServiceArea: true,
+    latitude: roundCoord(lat),
+    longitude: roundCoord(lng),
+    district: nearest.name,
+    locality: nearest.name,
+    municipality: nearest.name,
+  };
 }
 
 function firstText(...values: unknown[]) {

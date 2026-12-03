@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AdminChrome } from "@/components/AdminChrome";
 import type { FeatureFlags } from "@/lib/types";
 
@@ -26,7 +26,7 @@ export default function FeatureControlsPage() {
   const [saved, setSaved] = useState("");
 
   const load = useCallback(() => {
-    fetch("/api/admin/settings")
+    fetch("/api/admin/settings", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d.features) setFlags(d.features);
@@ -55,16 +55,19 @@ export default function FeatureControlsPage() {
       return;
     }
     setFlags(data.features);
-    setSaved("Saved. The home screen picks this up within a few seconds.");
+    const label = ROWS.find((row) => row.key === key)?.label ?? "Switch";
+    setSaved(`${label} is ${next ? "ON" : "OFF"}. The mobile app picks this up within a few seconds.`);
   }
 
   return (
     <AdminChrome>
-      <h1 className="text-2xl font-bold">Feature switches</h1>
-      <p className="mt-1 max-w-2xl text-sm text-slate-500">Turn home-screen sections on or off. These settings are stored with the app data and only a Super Admin session can change them.</p>
+      <h1 className="text-2xl font-bold">App Settings</h1>
+      <p className="mt-1 max-w-2xl text-sm text-slate-500">Turn home-screen sections on or off, and set the name and opening video customers see.</p>
+      <BrandingForm />
       {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
       {saved ? <p className="mt-3 text-sm text-emerald-700">{saved}</p> : null}
-      <div className="mt-5 grid gap-3">
+      <h2 className="mt-8 text-lg font-bold">Feature switches</h2>
+      <div className="mt-3 grid gap-3">
         {ROWS.map((row) => {
           const on = flags[row.key];
           return (
@@ -82,5 +85,116 @@ export default function FeatureControlsPage() {
         })}
       </div>
     </AdminChrome>
+  );
+}
+
+function BrandingForm() {
+  const [appName, setAppName] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const [url, setUrl] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const [frequency, setFrequency] = useState("session");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [storedFile, setStoredFile] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/settings", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) return;
+        setAppName(data.appName || "");
+        setEnabled(data.splashVideoEnabled === true);
+        const savedUrl = String(data.splashVideoUrl || "");
+        setStoredFile(savedUrl.startsWith("data:"));
+        setUrl(savedUrl.startsWith("data:") ? "" : savedUrl);
+        setSeconds(Number(data.splashVideoSeconds) || 0);
+        setFrequency(data.splashVideoFrequency === "launch" || data.splashVideoFrequency === "day" ? data.splashVideoFrequency : "session");
+      })
+      .catch(() => setError("Could not load branding."));
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSaved("");
+    const file = new FormData(event.currentTarget).get("video");
+    let videoUrl = url.trim();
+    if (file instanceof File && file.size > 0) {
+      if (!["video/mp4", "video/webm"].includes(file.type)) {
+        setBusy(false);
+        setError("Upload an MP4 or WebM video.");
+        return;
+      }
+      if (file.size > 12_000_000) {
+        setBusy(false);
+        setError("That video is too large. Use a file under 12 MB or paste a video URL.");
+        return;
+      }
+      videoUrl = await file.arrayBuffer().then((buffer) => {
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+        return `data:${file.type};base64,${btoa(binary)}`;
+      });
+    }
+    const body: Record<string, string | number | boolean> = {
+      app_name: appName.trim(),
+      splash_video_enabled: enabled,
+      splash_video_seconds: seconds,
+      splash_video_frequency: frequency,
+    };
+    if (videoUrl || !storedFile) body.splash_video_url = videoUrl;
+    const res = await fetch("/api/admin/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "Could not save branding.");
+      return;
+    }
+    setSaved("App name and opening video saved.");
+    setEnabled(data.splashVideoEnabled === true);
+    setStoredFile(String(data.splashVideoUrl || "").startsWith("data:"));
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="mt-5 grid max-w-2xl gap-3 rounded-2xl bg-white p-4 shadow-sm">
+      <h2 className="text-lg font-bold">Branding</h2>
+      <label className="text-sm font-semibold">App name
+        <input value={appName} onChange={(event) => setAppName(event.target.value)} maxLength={40} placeholder="Cherthala Hub" className="mt-1 w-full rounded-xl border px-3 py-3 font-normal" />
+      </label>
+      <p className="text-xs text-slate-500">Shown in the home header, the browser title, and WhatsApp messages. Leave it blank to keep Cherthala Hub.</p>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        Play an opening animation when the app opens
+      </label>
+      <label className="text-sm font-semibold">Video URL
+        <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/open.mp4" className="mt-1 w-full rounded-xl border px-3 py-3 font-normal" />
+      </label>
+      <label className="text-sm font-semibold">Or upload MP4 / WebM
+        <input name="video" type="file" accept="video/mp4,video/webm" className="mt-1 block w-full text-sm font-normal" />
+      </label>
+      <label className="text-sm font-semibold">How often it plays
+        <select value={frequency} onChange={(event) => setFrequency(event.target.value)} className="mt-1 w-full rounded-xl border px-3 py-3 font-normal">
+          <option value="launch">Every launch</option>
+          <option value="session">Once per session</option>
+          <option value="day">Once per day</option>
+        </select>
+      </label>
+      <label className="text-sm font-semibold">Dismiss after seconds
+        <input type="number" min={0} max={60} value={seconds} onChange={(event) => setSeconds(Number(event.target.value))} className="mt-1 w-28 rounded-xl border px-3 py-3 font-normal" />
+      </label>
+      <p className="text-xs text-slate-500">Use 0 to keep the video until it ends. Customers can always tap Skip. The video plays muted so phones allow autoplay.</p>
+      {storedFile ? <p className="text-xs text-slate-500">An uploaded video is already saved. Leave the URL empty to keep it, or upload a new file to replace it.</p> : null}
+      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {saved ? <p className="text-sm text-emerald-700">{saved}</p> : null}
+      <button disabled={busy} className="w-fit rounded-full bg-[#102a56] px-4 py-2 text-sm font-bold text-white">Save branding</button>
+    </form>
   );
 }

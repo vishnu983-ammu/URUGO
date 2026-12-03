@@ -41,6 +41,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       error = "Banner title is required";
       return;
     }
+    if (subtitle.length < 2) {
+      error = "Description is required";
+      return;
+    }
     if (!image || image.length > 1_800_000) {
       error = "Banner image is required";
       return;

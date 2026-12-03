@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3a1"/>
+      <stop offset="0.5" stop-color="#d7e37a"/>
+      <stop offset="1" stop-color="#2f6b32"/>
+    </linearGradient>
+  </defs>
+  <rect width="860" height="480" fill="url(#sky)"/>
+  <ellipse cx="430" cy="450" rx="500" ry="80" fill="#1f4d24"/>
+  <g fill="#ffe56a">
+    <circle cx="250" cy="180" r="28"/><circle cx="300" cy="150" r="24"/><circle cx="280" cy="210" r="22"/>
+    <circle cx="560" cy="170" r="28"/><circle cx="610" cy="150" r="22"/><circle cx="590" cy="210" r="24"/>
+    <circle cx="430" cy="140" r="26"/>
+  </g>
+  <g fill="#f6c431">
+    <circle cx="268" cy="188" r="10"/><circle cx="430" cy="148" r="9"/><circle cx="580" cy="178" r="10"/>
+  </g>
+  <path d="M400 390c8-80 28-130 46-170 18 50 34 100 28 170" fill="#f6c431"/>
+  <rect x="418" y="382" width="36" height="18" rx="4" fill="#1f4d24"/>
+  <path d="M470 300c24-10 48-6 62 8-28 6-48 6-62-8z" fill="#3e8f3a"/>
+</svg>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { cachedGet } from "@/lib/client-cache";
 import type { Category } from "@/lib/types";
 
 export function useCategories() {
@@ -10,14 +11,12 @@ export function useCategories() {
 
   const load = useCallback(() => {
     setError("");
-    fetch("/api/categories")
-      .then((r) => {
-        if (!r.ok) throw new Error("bad");
-        return r.json();
-      })
-      .then((d) => setCategories(d.categories ?? []))
-      .catch(() => setError("Could not load categories"))
-      .finally(() => setLoading(false));
+    setLoading(true);
+    void cachedGet<{ categories?: Category[] }>("/api/categories", 600_000, { categories: [] }).then((data) => {
+      setCategories(data.categories ?? []);
+      if (!data.categories?.length) setError("Could not load categories");
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {

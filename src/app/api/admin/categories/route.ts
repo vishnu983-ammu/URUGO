@@ -25,6 +25,8 @@ export async function POST(req: Request) {
   const order = orderRaw != null && orderRaw !== "" ? Number(orderRaw) : Math.max(0, ...db.categories.map((c) => c.displayOrder)) + 1;
   const image = String(body?.icon_url ?? body?.image ?? "").trim();
   if (image.length > 1_800_000) return NextResponse.json({ error: "Icon image is too large" }, { status: 400 });
+  const modeRaw = String(body?.category_mode ?? body?.mode ?? "");
+  const mode = modeRaw === "service" || modeRaw === "service_freelancer" ? "service" : modeRaw === "product" || modeRaw === "product_catalog" ? "product" : defaultMode(slug);
   const category = {
     id: newId(),
     name,
@@ -35,7 +37,7 @@ export async function POST(req: Request) {
     color: String(body?.color ?? "#0F6B4C"),
     displayOrder: Number.isFinite(order) ? order : db.categories.length + 1,
     active: body?.is_active !== false && body?.active !== false,
-    mode: body?.mode === "service" || body?.mode === "product" ? body.mode : defaultMode(slug),
+    mode,
   };
   await updateDb((store) => {
     store.categories.push(category);

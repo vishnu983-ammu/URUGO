@@ -5,6 +5,12 @@ export function defaultCategories(): Category[] {
   const rows: Category[] = [
     { id: "cat-supermarkets", name: "Supermarkets", slug: "supermarkets", malayalam: "സൂപ്പർമാർക്കറ്റ്", icon: "cart", image: "", color: "#0F6B4C", displayOrder: 1, active: true },
     { id: "cat-freelancer", name: "Freelancer", slug: "freelancer", malayalam: "ഫ്രീലാൻസർ", icon: "wrench", image: "", color: "#0E7490", displayOrder: 2, active: true },
+    { id: "cat-real-estate", name: "Real Estate", slug: "real-estate", malayalam: "റിയൽ എസ്റ്റേറ്റ്", icon: "bed", image: "", color: "#1E4D8C", displayOrder: 3, active: true },
+    { id: "cat-buy-sell", name: "Buy & Sell", slug: "buy-sell", malayalam: "വാങ്ങലും വിൽക്കലും", icon: "tag", image: "", color: "#B45309", displayOrder: 3.5, active: true },
+    { id: "cat-travel", name: "Travel Agencies", slug: "travel-agencies", malayalam: "യാത്രാ ഏജൻസി", icon: "plane", image: "", color: "#0E7490", displayOrder: 3.6, active: true },
+    { id: "cat-nearest-vehicles", name: "Taxi & Auto", slug: "nearest-vehicles", malayalam: "ടാക്സി & ഓട്ടോ", icon: "car", image: "", color: "#2457A6", displayOrder: 3.7, active: true },
+    { id: "cat-matrimony", name: "Matrimony", slug: "matrimony", malayalam: "വിവാഹം", icon: "heart", image: "", color: "#BE185D", displayOrder: 3.8, active: true },
+    { id: "cat-job-vacancies", name: "Job Vacancies", slug: "job-vacancies", malayalam: "ജോലി ഒഴിവുകൾ", icon: "briefcase", image: "", color: "#0F766E", displayOrder: 3.9, active: true },
     { id: "cat-electrician", name: "Electrician", slug: "electrician", malayalam: "ഇലക്‌ട്രീഷ്യൻ", icon: "bolt", image: "", color: "#C45C26", displayOrder: 2, active: false },
     { id: "cat-plumber", name: "Plumber", slug: "plumber", malayalam: "പ്ലംബർ", icon: "drop", image: "", color: "#1B6B93", displayOrder: 3, active: false },
     { id: "cat-stationery", name: "Stationery", slug: "stationery", malayalam: "സ്റ്റേഷനറി", icon: "pen", image: "", color: "#5B4B8A", displayOrder: 4, active: true },

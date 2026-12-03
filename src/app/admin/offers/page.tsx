@@ -73,6 +73,18 @@ export default function OfferBannersPage() {
     e.preventDefault();
     setError("");
     setNotice("");
+    if (draft.subtitle.trim().length < 2) {
+      setError("Description is required");
+      return;
+    }
+    if (draft.actionType === "shop" && !draft.vendorId) {
+      setError("Choose a tagged shop, or switch to a WhatsApp number");
+      return;
+    }
+    if (draft.actionType === "whatsapp" && draft.whatsappNumber.replace(/\D/g, "").length < 10) {
+      setError("Enter a WhatsApp number, or switch to a tagged shop");
+      return;
+    }
     const payload = {
       title: draft.title,
       subtitle: draft.subtitle,
@@ -143,17 +155,17 @@ export default function OfferBannersPage() {
 
   return (
     <AdminChrome>
-      <h1 className="text-2xl font-bold">Offer and ad banners</h1>
+      <h1 className="text-2xl font-bold">Special offers</h1>
       {liveOnly ? <p className="mt-2 text-sm font-semibold text-blue-800">Showing banners that are active and inside their dates. <button type="button" className="underline" onClick={() => setLiveOnly(false)}>Show all</button></p> : null}
-      <p className="mt-1 max-w-2xl text-sm text-slate-500">A banner scrolls on the home screen only while it is ON and today falls between the start and end dates. Each banner opens either WhatsApp or one shop page.</p>
+      <p className="mt-1 max-w-2xl text-sm text-slate-500">A special offer scrolls on the home screen while it is ON and today is inside its dates. Choose either a tagged shop or a WhatsApp number.</p>
       {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
       {notice ? <p className="mt-3 text-sm text-emerald-700">{notice}</p> : null}
       <form onSubmit={save} className="mt-5 grid gap-3 rounded-2xl bg-white p-4 shadow-sm md:grid-cols-2">
-        <p className="font-semibold md:col-span-2">{editing ? "Edit banner" : "Add new banner"}</p>
-        <input required placeholder="Banner title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="rounded-xl border px-3 py-3" />
-        <input placeholder="Offer summary" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} className="rounded-xl border px-3 py-3" />
+        <p className="font-semibold md:col-span-2">{editing ? "Edit special offer" : "Add special offer"}</p>
+        <input required placeholder="Offer title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="rounded-xl border px-3 py-3" />
+        <input required minLength={2} placeholder="Description" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} className="rounded-xl border px-3 py-3" />
         <label className="text-sm md:col-span-2">
-          Banner image
+          Photo
           <input type="file" accept="image/*" className="mt-1 block w-full text-sm" onChange={(e) => { const file = e.target.files?.[0]; if (file) void fileToImage(file); }} />
         </label>
         {draft.image ? <img src={draft.image} alt="" className="h-24 w-full rounded-xl object-cover md:col-span-2" /> : null}
@@ -172,8 +184,8 @@ export default function OfferBannersPage() {
         </label>
         <fieldset className="grid gap-2 rounded-xl border p-3 text-sm md:col-span-2">
           <legend className="px-1 font-semibold">Tap behavior</legend>
-          <label className="flex items-center gap-2"><input type="radio" checked={draft.actionType === "whatsapp"} onChange={() => setDraft({ ...draft, actionType: "whatsapp" })} /> WhatsApp redirect</label>
-          <label className="flex items-center gap-2"><input type="radio" checked={draft.actionType === "shop"} onChange={() => setDraft({ ...draft, actionType: "shop" })} /> Linked shop page</label>
+          <label className="flex items-center gap-2"><input type="radio" name="offer-target" checked={draft.actionType === "shop"} onChange={() => setDraft({ ...draft, actionType: "shop", whatsappNumber: "", whatsappMessage: "" })} /> Tagged shop</label>
+          <label className="flex items-center gap-2"><input type="radio" name="offer-target" checked={draft.actionType === "whatsapp"} onChange={() => setDraft({ ...draft, actionType: "whatsapp", vendorId: "" })} /> WhatsApp number</label>
         </fieldset>
         {draft.actionType === "whatsapp" ? (
           <>
@@ -194,7 +206,7 @@ export default function OfferBannersPage() {
           </div>
         )}
         <div className="flex gap-2 md:col-span-2">
-          <button type="submit" className="rounded-xl bg-blue-800 px-4 py-3 font-semibold text-white">{editing ? "Save banner" : "Add banner"}</button>
+          <button type="submit" className="rounded-xl bg-blue-800 px-4 py-3 font-semibold text-white">{editing ? "Save offer" : "Add offer"}</button>
           {editing ? <button type="button" onClick={() => { setEditing(null); setDraft(empty); setShopQuery(""); }} className="rounded-xl bg-slate-100 px-4 py-3">Cancel</button> : null}
         </div>
       </form>

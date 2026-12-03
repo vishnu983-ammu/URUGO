@@ -1,51 +1,52 @@
 import { NextResponse } from "next/server";
 import { ageFromDob } from "@/lib/age";
-import { publicCustomer, readDb, updateDb } from "@/lib/db";
+import { readDb, updateDb } from "@/lib/db";
 import { hashPassword, newId } from "@/lib/hash";
-import { createSession } from "@/lib/session";
-import type { Gender } from "@/lib/types";
-
-const GENDERS: Gender[] = ["female", "male", "other", "unspecified"];
+import { allowedInterests, hashOtp, newOtpCode, OTP_MINUTES, RESEND_SECONDS, sendSignupOtp, signupFields } from "@/lib/signup";
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
-  if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  const name = String(body.name ?? "").trim();
-  const phone = String(body.phone ?? "").replace(/\s+/g, "");
-  const email = String(body.email ?? "").trim().toLowerCase();
-  const dob = String(body.dob ?? "");
-  const gender = body.gender as Gender;
-  const password = String(body.password ?? "");
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  const fields = signupFields(body);
+  if ("error" in fields) return NextResponse.json({ error: fields.error }, { status: 400 });
+  const age = ageFromDob(fields.dob);
+  if (age < 13 || age > 120) return NextResponse.json({ error: "Enter a valid date of birth. You need to be 13 or older." }, { status: 400 });
   const db = readDb();
-  const slugs = new Set(db.categories.filter((c) => c.active).map((c) => c.slug));
-  const interests = Array.isArray(body.interests) ? (body.interests as string[]).filter((s) => slugs.has(s)) : [];
-  if (name.length < 2) return NextResponse.json({ error: "Enter your full name" }, { status: 400 });
-  if (!/^[6-9]\d{9}$/.test(phone)) return NextResponse.json({ error: "Enter a valid 10-digit Indian mobile number" }, { status: 400 });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: "Enter a valid email" }, { status: 400 });
-  if (!GENDERS.includes(gender)) return NextResponse.json({ error: "Select gender" }, { status: 400 });
-  const age = ageFromDob(dob);
-  if (age < 13 || age > 120) return NextResponse.json({ error: "Enter a valid date of birth (age 13+)" }, { status: 400 });
-  if (password.length < 6) return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 });
-  if (db.customers.some((c) => c.phone === phone || c.email === email)) {
-    return NextResponse.json({ error: "Phone or email already registered" }, { status: 409 });
+  if (db.customers.some((customer) => customer.phone === fields.phone || customer.email === fields.email)) {
+    return NextResponse.json({ error: "That mobile number or email is already registered." }, { status: 409 });
   }
-  const customer = {
-    id: newId(),
-    name,
-    phone,
-    email,
-    dob,
-    gender,
-    passwordHash: hashPassword(password),
+  const slugs = new Set(db.categories.filter((category) => category.active).map((category) => category.slug));
+  const interests = allowedInterests(body.interests, slugs);
+  const id = newId();
+  const code = newOtpCode();
+  const now = Date.now();
+  const pending = {
+    id,
+    name: fields.name,
+    phone: fields.phone,
+    email: fields.email,
+    dob: fields.dob,
+    gender: fields.gender,
+    passwordHash: hashPassword(fields.password),
     interests,
-    district: String(body.district ?? "").trim(),
-    address: String(body.address ?? "").trim(),
-    blocked: false,
-    createdAt: new Date().toISOString(),
+    district: fields.district,
+    otpHash: hashOtp(id, code),
+    otpExpiresAt: new Date(now + OTP_MINUTES * 60_000).toISOString(),
+    resendAt: new Date(now + RESEND_SECONDS * 1000).toISOString(),
+    attempts: 0,
+    createdAt: new Date(now).toISOString(),
   };
   await updateDb((store) => {
-    store.customers.push(customer);
+    store.pendingSignups = store.pendingSignups.filter((item) => item.email !== fields.email && item.phone !== fields.phone && Date.parse(item.otpExpiresAt) > now);
+    store.pendingSignups.push(pending);
   });
-  await createSession(customer.id, "customer");
-  return NextResponse.json({ user: publicCustomer(customer) });
+  const mail = await sendSignupOtp(fields.email, code);
+  return NextResponse.json({
+    pendingId: id,
+    email: fields.email,
+    expiresAt: pending.otpExpiresAt,
+    resendAt: pending.resendAt,
+    delivered: mail.delivered,
+    ...(mail.delivered ? {} : { devCode: code }),
+  });
 }

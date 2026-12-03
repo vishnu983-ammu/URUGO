@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { readDb, updateDb } from "@/lib/db";
 import { todayInKolkata } from "@/lib/pro";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin, requireSuperAdmin } from "@/lib/session";
 import type { FreelancerStatus } from "@/lib/types";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +17,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   if ((body.is_verified === true || body.isVerified === true) && planType !== "pro") {
     return NextResponse.json({ error: "The verified tick is only granted with a paid Pro plan" }, { status: 400 });
+  }
+  const badge = body.is_verified_badge ?? body.isVerifiedBadge;
+  if (typeof badge === "boolean" && !(await requireSuperAdmin())) {
+    return NextResponse.json({ error: "Only the Super Admin can change the verified tick." }, { status: 403 });
   }
   let error = "";
   await updateDb((db) => {
@@ -66,6 +70,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       current.planType = "free";
       current.isVerified = false;
       current.verifiedUntil = "";
+    }
+    if (typeof badge === "boolean") current.isVerifiedBadge = badge;
+    const priority = body.listing_priority ?? body.listingPriority;
+    if (priority != null && priority !== "") {
+      const rank = Math.round(Number(priority));
+      if (Number.isFinite(rank)) current.listingPriority = Math.max(0, Math.min(99, rank));
     }
     if (typeof body.is_available === "boolean") current.isAvailable = body.is_available;
     if (typeof body.isAvailable === "boolean") current.isAvailable = body.isAvailable;

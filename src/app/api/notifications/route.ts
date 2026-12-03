@@ -34,7 +34,7 @@ export async function GET() {
         details: campaign.details,
         imageUrl: campaign.imageUrl,
         whatsappUrl: campaign.whatsappNumber ? whatsappHref(campaign.whatsappNumber, campaign.whatsappMessage) : "",
-        shop: shop ? { id: shop.id, name: shop.name, area: shop.area, district: shop.district || "" } : null,
+        shop: shop ? { id: shop.id, name: shop.name, area: shop.area, district: shop.district || "", isVerifiedBadge: shop.isVerifiedBadge === true } : null,
         validUntil: campaign.validUntil,
         isRead: item.isRead,
         showLaunchPopup: campaign.showLaunchPopup === true,

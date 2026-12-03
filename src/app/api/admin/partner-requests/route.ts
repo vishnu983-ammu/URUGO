@@ -6,7 +6,13 @@ import { requireAdmin } from "@/lib/session";
 export async function GET() {
   if (!(await requireAdmin())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const db = readDb();
-  return NextResponse.json({ requests: db.partnerRequests, partners: db.partners.map(({ passwordHash: _hidden, ...partner }) => partner) });
+  return NextResponse.json({
+    requests: db.partnerRequests,
+    partners: db.partners.map(({ passwordHash: _hidden, ...partner }) => {
+      const shop = db.vendors.find((vendor) => vendor.id === partner.vendorId);
+      return { ...partner, shopName: shop?.name ?? "", isVerifiedBadge: shop?.isVerifiedBadge === true, blacklisted: partner.blacklisted === true || shop?.blacklisted === true };
+    }),
+  });
 }
 
 export async function POST(req: Request) {
@@ -54,6 +60,7 @@ export async function POST(req: Request) {
       offers: [],
       status: "approved",
       verified: false,
+      isVerifiedBadge: false,
       shopCode: nextCode,
       ownerName: request.ownerName,
       planId: "plan-free",

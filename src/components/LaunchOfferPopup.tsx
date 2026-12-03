@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { VerifiedTick } from "@/components/VerifiedTick";
 
-type ShopPreview = { id: string; name: string; area: string; district: string };
+type ShopPreview = { id: string; name: string; area: string; district: string; isVerifiedBadge?: boolean };
 type LaunchPopup = {
   id: string;
   title: string;
@@ -41,28 +42,24 @@ function playChime() {
 }
 
 export function LaunchOfferPopup() {
-  const pathname = usePathname();
   const router = useRouter();
   const [popup, setPopup] = useState<LaunchPopup | null>(null);
-  const settled = useRef(false);
   const played = useRef("");
 
   useEffect(() => {
-    if (settled.current || popup) return;
     let cancel = false;
     fetch("/api/notifications")
       .then(async (res) => {
         if (cancel || !res.ok) return;
         const data = await res.json();
         const next = data.launchPopup as LaunchPopup | null;
-        if (next?.id) setPopup(next);
-        else settled.current = true;
+        if (!cancel && next?.id) setPopup(next);
       })
       .catch(() => undefined);
     return () => {
       cancel = true;
     };
-  }, [pathname, popup]);
+  }, []);
 
   useEffect(() => {
     if (!popup || played.current === popup.id) return;
@@ -73,7 +70,6 @@ export function LaunchOfferPopup() {
   async function dismiss() {
     const id = popup?.id;
     setPopup(null);
-    settled.current = true;
     if (!id) return;
     await fetch("/api/notifications", {
       method: "PATCH",
@@ -105,7 +101,7 @@ export function LaunchOfferPopup() {
           <p className="mt-1 text-sm text-slate-600">{popup.details}</p>
           {popup.shop ? (
             <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-              <span className="font-semibold">{popup.shop.name}</span>
+              <span className="inline-flex items-center gap-1 font-semibold">{popup.shop.name}{popup.shop.isVerifiedBadge ? <VerifiedTick /> : null}</span>
               <span className="block text-xs text-slate-500">{popup.shop.area}{popup.shop.district ? ` · ${popup.shop.district}` : ""}</span>
             </p>
           ) : null}

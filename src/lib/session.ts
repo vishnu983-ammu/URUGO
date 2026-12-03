@@ -58,13 +58,20 @@ export async function requirePartner() {
   const partner = db.partners.find((p) => p.id === session.userId);
   if (!partner) return null;
   const vendor = db.vendors.find((v) => v.id === partner.vendorId);
-  if (!vendor) return null;
+  if (!vendor || partner.blacklisted || vendor.blacklisted) return null;
   return { partner, vendor };
 }
 
 export async function requireAdmin() {
   const session = await getSession();
   if (!session || (session.role !== "admin" && session.role !== "super_admin")) return null;
+  const db = readDb();
+  return db.admin.id === session.userId ? db.admin : null;
+}
+
+export async function requireSuperAdmin() {
+  const session = await getSession();
+  if (!session || session.role !== "super_admin") return null;
   const db = readDb();
   return db.admin.id === session.userId ? db.admin : null;
 }

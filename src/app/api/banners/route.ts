@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { readDb } from "@/lib/db";
-import { featureFlags, liveBanners } from "@/lib/remote-config";
+import { bannersForDistrict, featureFlags } from "@/lib/remote-config";
 
-export async function GET() {
+export async function GET(req: Request) {
   const db = readDb();
   const features = featureFlags(db.settings);
+  const district = new URL(req.url).searchParams.get("district") || "";
   return NextResponse.json({
-    banners: liveBanners(db.banners, features),
+    banners: bannersForDistrict(db.banners, features, db.vendors, district),
     features,
     is_banner_enabled: features.show_offer_banner,
   });

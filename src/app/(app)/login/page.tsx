@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { safeNext } from "@/lib/safe-next";
 
 export default function LoginPage() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
   const [error, setError] = useState("");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -21,7 +23,7 @@ export default function LoginPage() {
       setError(data.error ?? "Login failed");
       return;
     }
-    router.push("/account");
+    router.push(next || "/account");
     router.refresh();
   }
 
@@ -40,10 +42,10 @@ export default function LoginPage() {
           <input suppressHydrationWarning name="password" type="password" required className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3" />
         </label>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <button type="submit" className="w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white">Continue</button>
+        <button type="submit" suppressHydrationWarning className="w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white">Continue</button>
       </form>
       <p className="mt-4 text-center text-sm">
-        New here? <Link href="/register" className="font-semibold text-blue-700">Create an account</Link>
+        New here? <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="font-semibold text-blue-700">Create an account</Link>
       </p>
       <p className="mt-4 text-center text-sm"><Link href="/forgot" className="font-semibold text-blue-700">Forgot password</Link></p>
       <p className="mt-2 text-center text-sm"><Link href="/partner/login" className="text-slate-500">Business partner sign in</Link></p>

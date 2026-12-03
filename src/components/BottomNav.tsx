@@ -3,39 +3,61 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/components/LocaleProvider";
+import { fetchJson } from "@/lib/client-fetch";
+import type { CopyKey } from "@/lib/i18n";
 
-const items = [
-  { href: "/", label: "Home", icon: HomeIcon },
-  { href: "/categories", label: "Categories", icon: GridIcon },
-  { href: "/favorites", label: "Favorites", icon: HeartIcon },
-  { href: "/offers", label: "Offers", icon: TagIcon },
-  { href: "/account", label: "Settings", icon: UserIcon },
+const items: { href: string; label: CopyKey; icon: typeof HomeIcon }[] = [
+  { href: "/", label: "navHome", icon: HomeIcon },
+  { href: "/categories", label: "navCategories", icon: GridIcon },
+  { href: "/favorites", label: "navFavorites", icon: HeartIcon },
+  { href: "/offers", label: "navOffers", icon: TagIcon },
+  { href: "/account", label: "navSettings", icon: UserIcon },
 ];
 
 export function BottomNav() {
   const path = usePathname();
+  const { t } = useLocale();
   const [ready, setReady] = useState(false);
   const [offerCount, setOfferCount] = useState(0);
   useEffect(() => setReady(true), []);
   useEffect(() => {
-    fetch("/api/vendors?limit=20")
-      .then((r) => r.json())
-      .then((d) => {
-        const count = (d.vendors ?? []).reduce((sum: number, vendor: { offers?: unknown[] }) => sum + (vendor.offers?.length ?? 0), 0);
-        setOfferCount(count);
-      })
-      .catch(() => undefined);
+    let district = "";
+    let lat = "";
+    let lng = "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("chl_place") || "null") as { district?: string; latitude?: number; longitude?: number } | null;
+      district = saved?.district || "";
+      lat = saved?.latitude != null ? String(saved.latitude) : "";
+      lng = saved?.longitude != null ? String(saved.longitude) : "";
+    } catch {
+      district = "";
+    }
+    if (!district) {
+      setOfferCount(0);
+      return;
+    }
+    const query = new URLSearchParams({ district, limit: "20" });
+    if (lat && lng) {
+      query.set("lat", lat);
+      query.set("lng", lng);
+    }
+    void fetchJson<{ vendors?: { offers?: unknown[] }[] }>(`/api/vendors?${query.toString()}`, { vendors: [] }).then(({ data }) => {
+      const count = (data.vendors ?? []).reduce((sum, vendor) => sum + (vendor.offers?.length ?? 0), 0);
+      setOfferCount(count);
+    });
   }, []);
+  if (path.startsWith("/matrimony")) return null;
   return (
     <nav className="bottom-nav pb-safe z-30 shrink-0 bg-[#f5f8fc] px-3 pt-1">
-      <div className="grid h-[60px] grid-cols-5 items-center rounded-[22px] border border-white bg-white px-0.5 shadow-[0_8px_22px_rgba(16,58,120,0.12)]">
+      <div className="grid h-[68px] grid-cols-5 items-center rounded-[22px] border border-white bg-white px-0.5 shadow-[0_8px_22px_rgba(16,58,120,0.12)]">
         {items.map((item) => {
           const active = ready && (item.href === "/" ? path === "/" : path === item.href || path.startsWith(`${item.href}/`));
           return (
-            <Link key={item.href} href={item.href} className={`relative flex flex-col items-center gap-0.5 text-[10px] font-semibold leading-none ${active ? "text-blue-600" : "text-slate-400"}`}>
+            <Link key={item.href} href={item.href} suppressHydrationWarning className={`relative flex min-w-0 flex-col items-center gap-0.5 px-0.5 text-center text-[9px] font-semibold leading-tight ${active ? "text-blue-600" : "text-slate-400"}`}>
               <item.icon className="h-[18px] w-[18px]" />
-              {item.href === "/offers" && offerCount > 0 ? <span className="absolute right-2 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">{offerCount > 9 ? "9+" : offerCount}</span> : null}
-              {item.label}
+              {item.href === "/offers" && offerCount > 0 ? <span className="absolute right-1 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">{offerCount > 9 ? "9+" : offerCount}</span> : null}
+              <span className="line-clamp-2 max-w-full">{t(item.label)}</span>
               <span className={`h-0.5 w-5 rounded-full ${active ? "bg-blue-600" : "bg-transparent"}`} />
             </Link>
           );

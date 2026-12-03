@@ -1,25 +1,59 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { safeNext } from "@/lib/safe-next";
 import { useCategories } from "@/hooks/useCategories";
 import { KERALA_DISTRICTS } from "@/lib/districts";
+import { SIGNUP_SEGMENTS } from "@/lib/signup-options";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
   const { categories } = useCategories();
   const [error, setError] = useState("");
   const [interests, setInterests] = useState<string[]>([]);
+  const [pendingId, setPendingId] = useState("");
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [devCode, setDevCode] = useState("");
+  const [expiresAt, setExpiresAt] = useState(0);
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+
+  const segments = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: { id: string; name: string }[] = [];
+    for (const category of categories) {
+      if (seen.has(category.slug)) continue;
+      seen.add(category.slug);
+      rows.push({ id: category.slug, name: category.name });
+    }
+    for (const segment of SIGNUP_SEGMENTS) {
+      if (seen.has(segment.id)) continue;
+      seen.add(segment.id);
+      rows.push(segment);
+    }
+    return rows;
+  }, [categories]);
+
+  useEffect(() => {
+    if (!pendingId) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [pendingId]);
 
   function toggle(slug: string) {
-    setInterests((cur) => (cur.includes(slug) ? cur.filter((s) => s !== slug) : [...cur, slug]));
+    setInterests((current) => (current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug]));
   }
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setError("");
-    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    const form = new FormData(event.currentTarget);
     const res = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -30,63 +64,128 @@ export default function RegisterPage() {
         dob: form.get("dob"),
         gender: form.get("gender"),
         district: form.get("district"),
-        address: form.get("address"),
         password: form.get("password"),
         interests,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
       setError(data.error ?? "Could not register");
       return;
     }
-    router.push("/account");
+    setPendingId(data.pendingId);
+    setEmail(String(form.get("email") ?? ""));
+    setExpiresAt(Date.parse(data.expiresAt) || Date.now() + 600000);
+    setResendAt(Date.parse(data.resendAt) || Date.now() + 45000);
+    setDevCode(data.devCode ? String(data.devCode) : "");
+    setOtp("");
+  }
+
+  async function verify() {
+    setError("");
+    setBusy(true);
+    const res = await fetch("/api/auth/register/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pendingId, otp }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "Could not verify that code");
+      return;
+    }
+    router.push(next || "/account");
     router.refresh();
+  }
+
+  async function resend() {
+    setError("");
+    setBusy(true);
+    const res = await fetch("/api/auth/register/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pendingId, resend: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "Could not send another code");
+      if (data.resendAt) setResendAt(Date.parse(data.resendAt));
+      return;
+    }
+    setExpiresAt(Date.parse(data.expiresAt) || Date.now() + 600000);
+    setResendAt(Date.parse(data.resendAt) || Date.now() + 45000);
+    setDevCode(data.devCode ? String(data.devCode) : "");
+    setOtp("");
+  }
+
+  const secondsLeft = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  const resendLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const clock = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+
+  if (pendingId) {
+    return (
+      <div className="px-4 py-6">
+        <h1 className="text-2xl font-bold">Verify your email</h1>
+        <p className="mt-1 text-sm text-slate-500">Enter the 6-digit code sent to {email}. The account stays inactive until this code matches.</p>
+        <p className="mt-3 text-sm font-semibold text-blue-800">{secondsLeft > 0 ? `Code expires in ${clock}` : "This code has expired."}</p>
+        {devCode ? <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-950">No email account is connected on this server, so your code is {devCode}.</p> : null}
+        <label className="mt-4 block text-sm font-medium">Email OTP
+          <input value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3 tracking-[0.4em]" />
+        </label>
+        {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
+        <button type="button" disabled={busy || otp.length !== 6 || secondsLeft === 0} onClick={() => void verify()} className="mt-4 w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white disabled:bg-slate-300">Verify OTP</button>
+        <button type="button" disabled={busy || resendLeft > 0} onClick={() => void resend()} className="mt-2 w-full rounded-2xl bg-white py-3 font-semibold text-blue-800 disabled:text-slate-400">{resendLeft > 0 ? `Resend OTP in ${resendLeft}s` : "Resend OTP"}</button>
+      </div>
+    );
   }
 
   return (
     <div className="px-4 py-6">
       <h1 className="text-2xl font-bold">Create account</h1>
-      <p className="mt-1 text-sm text-emerald-900/60">Name, phone, date of birth, gender and email.</p>
+      <p className="mt-1 text-sm text-emerald-900/60">Name, mobile, email, date of birth, gender, and password are required. We email a code before the account can sign in.</p>
       <form onSubmit={onSubmit} className="mt-5 space-y-3">
-        <Field label="Full name" name="name" required />
-        <Field label="Phone" name="phone" type="tel" required placeholder="10-digit mobile" />
-        <Field label="Email" name="email" type="email" required />
+        <Field label="Full name" name="name" required autoComplete="name" />
+        <Field label="Mobile number" name="phone" type="tel" required placeholder="10-digit mobile" autoComplete="tel" />
+        <Field label="Email ID" name="email" type="email" required autoComplete="email" />
         <Field label="Date of birth" name="dob" type="date" required />
         <label className="block text-sm font-medium">
-          District
-          <select name="district" className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3">
-            <option value="">Select district</option>
-            {KERALA_DISTRICTS.map((district) => <option key={district.name} value={district.name}>{district.name}</option>)}
-          </select>
-        </label>
-        <Field label="Address" name="address" placeholder="House, street, landmark" />
-        <label className="block text-sm font-medium">
           Gender
-          <select name="gender" required className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3">
-            <option value="">Select</option>
+          <select name="gender" required defaultValue="" className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3">
+            <option value="" disabled>Select</option>
             <option value="female">Female</option>
             <option value="male">Male</option>
             <option value="other">Other</option>
             <option value="unspecified">Prefer not to say</option>
           </select>
         </label>
-        <Field label="Password" name="password" type="password" required minLength={6} />
+        <label className="block text-sm font-medium">
+          District <span className="font-normal text-slate-500">(optional)</span>
+          <select name="district" defaultValue="" className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3">
+            <option value="">Not now</option>
+            {KERALA_DISTRICTS.map((district) => <option key={district.name} value={district.name}>{district.name}</option>)}
+          </select>
+        </label>
+        <Field label="Password" name="password" type="password" required minLength={8} autoComplete="new-password" />
+        <p className="text-xs text-slate-500">At least 8 characters, with an uppercase letter, a lowercase letter, and a number.</p>
         <div>
-          <p className="text-sm font-medium">Interests</p>
+          <p className="text-sm font-medium">Interested segments <span className="font-normal text-slate-500">(optional)</span></p>
+          <p className="text-xs text-slate-500">Saved with your profile for understanding what people use. You can skip this.</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <button key={c.id} type="button" onClick={() => toggle(c.slug)} className={`rounded-full px-3 py-1 text-xs font-semibold ${interests.includes(c.slug) ? "bg-blue-600 text-white" : "bg-white"}`}>
-                {c.name}
+            {segments.map((segment) => (
+              <button key={segment.id} type="button" onClick={() => toggle(segment.id)} className={`rounded-full px-3 py-1 text-xs font-semibold ${interests.includes(segment.id) ? "bg-blue-600 text-white" : "bg-white"}`}>
+                {segment.name}
               </button>
             ))}
           </div>
         </div>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <button type="submit" className="w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white">Register</button>
+        <button type="submit" disabled={busy} className="w-full rounded-2xl bg-blue-600 py-3 font-semibold text-white disabled:bg-slate-300">{busy ? "Sending code…" : "Register"}</button>
       </form>
       <p className="mt-4 text-center text-sm">
-        Already have an account? <Link href="/login" className="font-semibold text-blue-700">Sign in</Link>
+        Already have an account? <Link href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="font-semibold text-blue-700">Sign in</Link>
       </p>
     </div>
   );

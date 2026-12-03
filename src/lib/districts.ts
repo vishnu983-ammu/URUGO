@@ -34,8 +34,62 @@ export const KERALA_DISTRICTS: DistrictCatalog[] = [
   { name: "Kasaragod", lat: 12.4996, lng: 74.9869, image: photo("photo-1555881400-74d7acaacd8b") },
 ];
 
+const DISTRICT_ALIASES: [string, string][] = [
+  ["thiruvananthapuram", "Thiruvananthapuram"],
+  ["trivandrum", "Thiruvananthapuram"],
+  ["pathanamthitta", "Pathanamthitta"],
+  ["alappuzha", "Alappuzha"],
+  ["alleppey", "Alappuzha"],
+  ["aleppey", "Alappuzha"],
+  ["cherthala", "Alappuzha"],
+  ["kanjikkuzhi", "Alappuzha"],
+  ["mararikulam", "Alappuzha"],
+  ["kottayam", "Kottayam"],
+  ["ernakulam", "Ernakulam"],
+  ["cochin", "Ernakulam"],
+  ["kochi", "Ernakulam"],
+  ["thrissur", "Thrissur"],
+  ["trichur", "Thrissur"],
+  ["palakkad", "Palakkad"],
+  ["palghat", "Palakkad"],
+  ["malappuram", "Malappuram"],
+  ["kozhikode", "Kozhikode"],
+  ["calicut", "Kozhikode"],
+  ["kasaragod", "Kasaragod"],
+  ["kasargod", "Kasaragod"],
+  ["kollam", "Kollam"],
+  ["quilon", "Kollam"],
+  ["idukki", "Idukki"],
+  ["wayanad", "Wayanad"],
+  ["kannur", "Kannur"],
+  ["cannanore", "Kannur"],
+];
+
+export function canonicalDistrict(value: string) {
+  const hay = value.trim().toLowerCase();
+  if (!hay) return "";
+  const exact = KERALA_DISTRICTS.find((item) => item.name.toLowerCase() === hay);
+  if (exact) return exact.name;
+  return DISTRICT_ALIASES.find(([needle]) => hay === needle || hay.includes(needle))?.[1] ?? "";
+}
+
+export function sameDistrict(left: string, right: string) {
+  const a = canonicalDistrict(left);
+  const b = canonicalDistrict(right);
+  return Boolean(a) && a === b;
+}
+
+export function coordinatesDistrict(lat: number, lng: number) {
+  const nearest = nearestDistrict(lat, lng);
+  return nearest.name === GENERIC_KERALA.name ? "" : nearest.name;
+}
+
+export function textOrCoordinatesDistrict(text: string, lat?: number, lng?: number) {
+  return canonicalDistrict(text) || (Number.isFinite(lat) && Number.isFinite(lng) ? coordinatesDistrict(lat as number, lng as number) : "");
+}
+
 export function catalogFor(name: string) {
-  return KERALA_DISTRICTS.find((d) => d.name === name) ?? GENERIC_KERALA;
+  return KERALA_DISTRICTS.find((d) => d.name === canonicalDistrict(name)) ?? GENERIC_KERALA;
 }
 
 export function nearestDistrict(lat: number, lng: number) {

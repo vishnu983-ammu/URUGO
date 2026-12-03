@@ -5,19 +5,33 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { StarPicker, Stars } from "@/components/Stars";
 import { VerifiedTick } from "@/components/VerifiedTick";
-import { isProVerified } from "@/lib/pro";
+import { hasVerifiedBadge } from "@/lib/pro";
 import { useFavorites } from "@/hooks/useFavorites";
-import { offerIsLive } from "@/lib/catalog";
+import dynamic from "next/dynamic";
+
+const ProductCatalog = dynamic(() => import("@/components/ProductCatalog").then((mod) => mod.ProductCatalog), {
+  loading: () => <p className="mt-4 text-sm text-slate-500">Opening the catalogue…</p>,
+});
+import { usePlace } from "@/hooks/usePlace";
+import { LoadError } from "@/components/LoadError";
+import { fetchJson } from "@/lib/client-fetch";
+import { recordView } from "@/lib/client-visit";
+import { useAppName } from "@/components/BrandingProvider";
+import { deliverySettingsOf } from "@/lib/delivery";
 import { isOpenNow } from "@/lib/hours";
-import { ALAPPUZHA, distanceKm } from "@/lib/geo";
+import { distanceKm } from "@/lib/geo";
+import { mapsDirectionsUrl } from "@/lib/media";
 import type { Review, Vendor } from "@/lib/types";
 
 export default function ShopPage() {
   const { id } = useParams<{ id: string }>();
+  const appName = useAppName();
   const fav = useFavorites();
+  const placeState = usePlace();
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [photo, setPhoto] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   const [stars, setStars] = useState(5);
@@ -25,24 +39,32 @@ export default function ShopPage() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [preview, setPreview] = useState(false);
+  const [loyaltyOn, setLoyaltyOn] = useState(false);
 
   const load = useCallback(() => {
-    fetch(`/api/vendors/${id}`).then(async (r) => {
-      if (!r.ok) {
-        setMissing(true);
+    setFailed(false);
+    setMissing(false);
+    void fetchJson<{ vendor?: Vendor | null; reviews?: Review[]; loyaltyPointsEnabled?: boolean }>(`/api/vendors/${id}`, {}).then(({ ok, status, data }) => {
+      if (!ok) {
+        if (status === 404) setMissing(true);
+        else setFailed(true);
+        setVendor(null);
         return;
       }
-      const d = await r.json();
-      setVendor(d.vendor);
-      setReviews(d.reviews ?? []);
+      setVendor(data.vendor ?? null);
+      setReviews(data.reviews ?? []);
+      setLoyaltyOn(data.loyaltyPointsEnabled !== false);
+      if (!data.vendor) setMissing(true);
     });
   }, [id]);
 
   useEffect(() => {
     load();
     fetch("/api/auth/me").then((r) => r.json()).then((d) => setSignedIn(d.role === "customer")).catch(() => setSignedIn(false));
-    setPreview(new URLSearchParams(window.location.search).get("preview") === "1");
-  }, [load]);
+    const previewing = new URLSearchParams(window.location.search).get("preview") === "1";
+    setPreview(previewing);
+    if (!previewing) recordView("shop", id);
+  }, [load, id]);
 
   async function submitReview(e: React.FormEvent) {
     e.preventDefault();
@@ -64,12 +86,12 @@ export default function ShopPage() {
   }
 
   if (missing) return <div className="p-6"><p>This business is not available.</p><Link href="/" className="font-semibold text-blue-700">Back home</Link></div>;
+  if (failed) return <LoadError onRetry={load} />;
   if (!vendor) return <div className="p-4"><div className="h-56 animate-pulse rounded-[28px] bg-white" /></div>;
 
-  const gallery = vendor.gallery.slice(0, 10);
-  const km = vendor.distanceKm ?? distanceKm(ALAPPUZHA.lat, ALAPPUZHA.lng, vendor.lat, vendor.lng);
-  const mapSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${vendor.lng - 0.012}%2C${vendor.lat - 0.008}%2C${vendor.lng + 0.012}%2C${vendor.lat + 0.008}&layer=mapnik&marker=${vendor.lat}%2C${vendor.lng}`;
-  const wa = `https://wa.me/${vendor.whatsapp}?text=${encodeURIComponent(`Hi ${vendor.name}, I found you on Alappuzha local discovery.`)}`;
+  const gallery = (vendor.gallery ?? []).slice(0, 10);
+  const km = placeState.place ? distanceKm(placeState.place.latitude, placeState.place.longitude, vendor.lat, vendor.lng) : Number.POSITIVE_INFINITY;
+  const wa = `https://wa.me/${vendor.whatsapp}?text=${encodeURIComponent(`Hi ${vendor.name}, I found you on ${appName}.`)}`;
   const saved = fav.has(vendor.id);
 
   const open = isOpenNow(vendor);
@@ -103,8 +125,8 @@ export default function ShopPage() {
         <div className="flex items-start gap-3">
           <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-blue-600 text-lg font-bold text-white">{vendor.name.slice(0, 1)}</div>
           <div>
-            <h1 className="flex items-center gap-1.5 text-2xl font-bold">{vendor.name}{isProVerified(vendor) ? <VerifiedTick /> : null}</h1>
-            <p className="text-sm text-slate-500">{vendor.categoryName} · {km} km from Alappuzha</p>
+            <h1 className="flex items-center gap-1.5 text-2xl font-bold">{vendor.name}{hasVerifiedBadge(vendor) ? <VerifiedTick /> : null}</h1>
+            <p className="text-sm text-slate-500">{vendor.categoryName}{placeState.place ? ` · ${km} km from you` : ""}{placeState.place ? ` · ${placeState.place.locality}, ${placeState.place.district}` : ""}</p>
           </div>
         </div>
         <div className="mt-3 flex items-center gap-2">
@@ -128,10 +150,7 @@ export default function ShopPage() {
           {vendor.phone ? <a href={`tel:${vendor.phone}`} className="rounded-2xl bg-blue-600 py-3 text-center text-sm font-semibold text-white">Call now</a> : null}
           {vendor.phone2 ? <a href={`tel:${vendor.phone2}`} className="rounded-2xl bg-blue-500 py-3 text-center text-sm font-semibold text-white">Call 2</a> : null}
           {vendor.whatsapp ? <a href={wa} target="_blank" rel="noreferrer" className="rounded-2xl bg-[#25D366] py-3 text-center text-sm font-semibold text-white">WhatsApp</a> : null}
-          <a href={`https://www.google.com/maps?q=${vendor.lat},${vendor.lng}`} target="_blank" rel="noreferrer" className="rounded-2xl bg-slate-900 py-3 text-center text-sm font-semibold text-white">Directions</a>
-        </div>
-        <div className="mt-4 overflow-hidden rounded-3xl border border-blue-100">
-          <iframe title="Map" src={mapSrc} className="h-48 w-full border-0" />
+          <a href={mapsDirectionsUrl(vendor.lat, vendor.lng)} target="_blank" rel="noreferrer" className="rounded-2xl bg-slate-900 py-3 text-center text-sm font-semibold text-white">Get Directions</a>
         </div>
         {vendor.categoryMode === "service" ? (
           <section className="mt-6">
@@ -143,35 +162,13 @@ export default function ShopPage() {
             )}
           </section>
         ) : (
-          <section className="mt-6">
-            <h2 className="font-bold">Products</h2>
-            {vendor.products.length === 0 ? <p className="mt-2 text-sm text-slate-500">No products listed yet.</p> : (
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {vendor.products.filter((p) => p.active !== false).map((p) => {
-                  const live = offerIsLive(p);
-                  return (
-                    <article key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-                      {p.image ? <img src={p.image} alt="" className="h-24 w-full object-cover" /> : <div className="h-24 bg-slate-100" />}
-                      <div className="p-2">
-                        <p className="text-sm font-semibold leading-tight">{p.name}</p>
-                        {p.unit ? <p className="text-[11px] text-slate-500">{p.unit}</p> : null}
-                        {live ? <p className="mt-1 inline-block rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">Special Offer</p> : null}
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {live ? <><span className="mr-1 text-xs font-medium text-slate-400 line-through">₹{p.price}</span>₹{p.offerPrice}</> : <>₹{p.price}</>}
-                        </p>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <ProductCatalog products={vendor.products ?? []} shopId={vendor.id} whatsapp={vendor.whatsapp} whatsappOrders={vendor.whatsappOrderEnabled === true} inAppOrders={vendor.inAppOrderEnabled !== false} delivery={deliverySettingsOf(vendor)} distanceKm={km} showLoyalty={loyaltyOn} />
         )}
-        {vendor.offers.length > 0 ? (
+        {(vendor.offers ?? []).length > 0 ? (
           <section className="mt-6">
             <h2 className="font-bold">Current offers</h2>
             <div className="mt-2 space-y-2">
-              {vendor.offers.map((o) => (
+              {(vendor.offers ?? []).map((o) => (
                 <div key={o.id} className="rounded-3xl bg-blue-50 px-4 py-3">
                   <p className="font-semibold text-blue-950">{o.title}</p>
                   <p className="text-sm text-blue-900/80">{o.detail}</p>

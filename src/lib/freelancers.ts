@@ -65,6 +65,7 @@ export function freelancerFromVendor(vendor: Vendor, partners: Partner[]): Freel
     isVerified: false,
     planType: "free",
     verifiedUntil: "",
+    isVerifiedBadge: false,
     rating: vendor.ratingAvg || 0,
     reviewCount: vendor.ratingCount || 0,
     isAvailable: vendor.status === "approved" && !vendor.manuallyClosed,

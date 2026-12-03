@@ -12,6 +12,18 @@ const SERVICE_SLUGS = new Set([
   "beauty-parlours",
 ]);
 
+export function categoryPath(slug: string) {
+  if (slug === "freelancer") return "/freelancers";
+  if (slug === "blood-donors") return "/blood-donors";
+  if (slug === "real-estate") return "/real-estate";
+  if (slug === "buy-sell") return "/buy-sell";
+  if (slug === "travel-agencies") return "/travel-agencies";
+  if (slug === "nearest-vehicles") return "/nearest-vehicles";
+  if (slug === "matrimony") return "/matrimony";
+  if (slug === "job-vacancies") return "/job-vacancies";
+  return `/category/${slug}`;
+}
+
 export function defaultMode(slug: string): CategoryMode {
   return SERVICE_SLUGS.has(slug) ? "service" : "product";
 }
@@ -45,6 +57,14 @@ export function productAllowance(quota: number | undefined, media: MediaSettings
   return free;
 }
 
+export function unitModeOf(product: { unit?: string; unitMode?: string }) {
+  if (product.unitMode === "kg" || product.unitMode === "pack") return product.unitMode;
+  const unit = (product.unit || "").toLowerCase();
+  if (/pack|packet|pkt|bottle|tin|box|pouch|\b(?:pc|pcs|piece)s?\b/.test(unit)) return "pack";
+  if (!unit || /^\s*(?:per\s+)?kg\s*$|\/kg/.test(unit)) return "kg";
+  return /\d/.test(unit) ? "pack" : "kg";
+}
+
 export function offerIsLive(product: Pick<Product, "price" | "offerPrice" | "isSpecialOffer" | "offerStartDate" | "offerEndDate" | "active">, today = todayInKolkata()) {
   if (product.active === false || !product.isSpecialOffer) return false;
   const price = Number(product.offerPrice);
@@ -58,6 +78,8 @@ export function readProductInput(body: Record<string, unknown>): { error: string
   const name = String(body.name ?? "").trim();
   const price = Number(body.price ?? body.mrp);
   const unit = String(body.unit ?? "").trim();
+  const requestedMode = String(body.unit_mode ?? body.unitMode ?? "");
+  const unitMode = requestedMode === "kg" || requestedMode === "pack" ? requestedMode : unitModeOf({ unit });
   const image = String(body.image ?? "").trim();
   const special = Boolean(body.is_special_offer ?? body.isSpecialOffer);
   const offerPrice = body.offer_price != null && body.offer_price !== "" ? Number(body.offer_price) : body.offerPrice != null && body.offerPrice !== "" ? Number(body.offerPrice) : undefined;
@@ -79,6 +101,7 @@ export function readProductInput(body: Record<string, unknown>): { error: string
       name,
       price,
       unit,
+      unitMode,
       image: image || undefined,
       offerPrice: Number.isFinite(offerPrice) ? offerPrice : undefined,
       isSpecialOffer: special,

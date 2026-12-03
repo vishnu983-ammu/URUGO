@@ -13,6 +13,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Incorrect phone/email or password" }, { status: 401 });
   }
   if (customer.blocked) return NextResponse.json({ error: "This account is blocked" }, { status: 403 });
+  if (customer.emailVerified === false) return NextResponse.json({ error: "Verify your email before signing in." }, { status: 403 });
   await createSession(customer.id, "customer");
   return NextResponse.json({ user: publicCustomer(customer) });
 }

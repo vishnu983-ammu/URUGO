@@ -22,6 +22,7 @@ function parseBanner(body: Record<string, unknown>, vendors: { id: string }[], c
   const displayOrderRaw = body.display_order ?? body.displayOrder;
   const displayOrder = displayOrderRaw != null && displayOrderRaw !== "" ? Number(displayOrderRaw) : current?.displayOrder;
   if (title.length < 2) return { error: "Banner title is required" };
+  if (subtitle.length < 2) return { error: "Description is required" };
   if (!image) return { error: "Banner image is required" };
   if (image.length > 1_800_000) return { error: "Banner image is too large" };
   if (actionType !== "whatsapp" && actionType !== "shop") return { error: "Choose WhatsApp or a shop page" };
