@@ -75,6 +75,7 @@ export type AndroidBuilds = {
   status: AndroidBuildStatus;
   apkUrl: string;
   aabUrl: string;
+  manual?: boolean;
 };
 
 export type DistrictHero = {

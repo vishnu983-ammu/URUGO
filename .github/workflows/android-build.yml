@@ -7,6 +7,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -82,6 +85,21 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab \
             "$ANDROID_KEY_ALIAS"
           rm -f upload-keystore.jks
+
+      - name: Publish rolling GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          aab=$(find android/app/build/outputs/bundle/release -name '*.aab' -print -quit)
+          cp "$apk" urugo-latest.apk
+          cp "$aab" urugo-latest.aab
+          notes="Rolling debug APK and release AAB from the Android build workflow."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest urugo-latest.apk urugo-latest.aab --clobber
+          else
+            gh release create latest urugo-latest.apk urugo-latest.aab --title "URUGO Android latest" --notes "$notes" --latest
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

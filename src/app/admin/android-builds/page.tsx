@@ -35,6 +35,15 @@ export default function AndroidBuildsPage() {
   const [saved, setSaved] = useState("");
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState("");
+  const [githubMessage, setGithubMessage] = useState("");
+
+  function apply(data: AndroidBuilds & { source?: string; githubMessage?: string }) {
+    setBuilds({ ...EMPTY, ...data });
+    setBuiltAtInput(dateValue(data.builtAt || ""));
+    setSource(data.source || "");
+    setGithubMessage(data.githubMessage || "");
+  }
 
   useEffect(() => {
     fetch("/api/admin/android-builds", { cache: "no-store" })
@@ -44,11 +53,29 @@ export default function AndroidBuildsPage() {
           setDenied(true);
           return;
         }
-        setBuilds({ ...EMPTY, ...data });
-        setBuiltAtInput(dateValue(data.builtAt || ""));
+        apply(data);
       })
       .catch(() => setError("Could not load Android builds."));
   }, []);
+
+  async function fetchLatest() {
+    setBusy(true);
+    setError("");
+    setSaved("");
+    const res = await fetch("/api/admin/android-builds", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fetch: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "Could not fetch the GitHub release.");
+      return;
+    }
+    apply(data);
+    setSaved("Latest GitHub release loaded.");
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,9 +93,8 @@ export default function AndroidBuildsPage() {
       setError(data.error ?? "Could not save the build links.");
       return;
     }
-    setBuilds(data);
-    setBuiltAtInput(dateValue(data.builtAt || ""));
-    setSaved("Android build links saved.");
+    apply(data);
+    setSaved("Manual build links saved.");
   }
 
   const ready = builds.status === "ready";
@@ -76,7 +102,7 @@ export default function AndroidBuildsPage() {
   return (
     <AdminChrome>
       <h1 className="text-2xl font-bold">Android Builds (APK & AAB)</h1>
-      <p className="mt-1 max-w-2xl text-sm text-slate-500">Download the latest Android package and Play Store bundle. Only the super admin can see or change these links.</p>
+      <p className="mt-1 max-w-2xl text-sm text-slate-500">Download the latest Android package and Play Store bundle. A successful build publishes both files to the rolling GitHub release named latest, and this page loads those links.</p>
       {denied ? <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">Only the super admin can use Android build downloads.</p> : null}
       {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
       {saved ? <p className="mt-3 text-sm text-emerald-700">{saved}</p> : null}
@@ -96,13 +122,16 @@ export default function AndroidBuildsPage() {
               <p className={`mt-1 text-lg font-bold ${ready ? "text-emerald-700" : "text-amber-800"}`}>{ready ? "Ready" : "Unavailable"}</p>
             </div>
           </section>
+          <p className="mt-3 text-sm text-slate-500">{source === "github" ? "Showing the latest GitHub release." : source === "manual" ? "Showing a manual override. Fetch from GitHub to replace it." : "No GitHub release is loaded yet."}</p>
+          {githubMessage ? <p className="mt-2 text-sm text-amber-800">{githubMessage}</p> : null}
+          <button type="button" disabled={busy} onClick={() => void fetchLatest()} className="mt-4 rounded-2xl bg-white px-4 py-3 font-semibold text-[#0b2f66] shadow-sm disabled:text-slate-400">Fetch Latest from GitHub</button>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <DownloadButton label="Download APK" url={builds.apkUrl} ready={ready} />
             <DownloadButton label="Download AAB" url={builds.aabUrl} ready={ready} />
           </div>
           <form onSubmit={save} className="mt-6 space-y-3 rounded-3xl bg-white p-4 shadow-sm">
             <h2 className="text-lg font-bold">Release links</h2>
-            <p className="text-sm text-slate-500">Paste the latest artifact URLs after a new GitHub Actions build. Leave a link blank until that file is ready.</p>
+            <p className="text-sm text-slate-500">These fields follow the GitHub release unless you save a manual override.</p>
             <label className="block text-sm font-medium">Version
               <input value={builds.version} onChange={(event) => setBuilds({ ...builds, version: event.target.value })} className="mt-1 w-full rounded-xl border border-blue-100 px-3 py-3" />
             </label>
