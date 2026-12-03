@@ -3,6 +3,7 @@ import { publicCustomer, readDb, updateDb } from "@/lib/db";
 import { newId } from "@/lib/hash";
 import { createSession } from "@/lib/session";
 import { hashOtp, newOtpCode, otpMatches, OTP_MINUTES, RESEND_SECONDS, sendSignupOtp } from "@/lib/signup";
+import { otpProviderDown, sendSupabaseEmailOtp, verifySupabaseEmailOtp } from "@/lib/supabase/auth";
 import type { Customer } from "@/lib/types";
 
 export async function POST(req: Request) {
@@ -19,21 +20,25 @@ export async function POST(req: Request) {
     const now = Date.now();
     const expiresAt = new Date(now + OTP_MINUTES * 60_000).toISOString();
     const resendAt = new Date(now + RESEND_SECONDS * 1000).toISOString();
+    const remote = await sendSupabaseEmailOtp(current.email);
     await updateDb((db) => {
       const row = db.pendingSignups.find((item) => item.id === pendingId);
       if (!row) return;
       row.otpHash = hashOtp(pendingId, code);
+      row.otpChannel = remote.delivered ? "supabase" : "local";
       row.otpExpiresAt = expiresAt;
       row.resendAt = resendAt;
       row.attempts = 0;
     });
-    const mail = await sendSignupOtp(current.email, code);
+    const mail = remote.delivered ? { delivered: true as const } : await sendSignupOtp(current.email, code);
+    const channel = remote.delivered ? "supabase" : mail.delivered ? "smtp" : "dev";
     return NextResponse.json({
       ok: true,
       expiresAt,
       resendAt,
-      delivered: mail.delivered,
-      ...(mail.delivered ? {} : { devCode: code }),
+      delivered: channel !== "dev",
+      channel,
+      ...(channel === "dev" ? { devCode: code } : {}),
     });
   }
   const otp = String(body.otp ?? "").replace(/\D/g, "");
@@ -42,7 +47,40 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "That code has expired. Send a new one." }, { status: 400 });
   }
   if (current.attempts >= 5) return NextResponse.json({ error: "Too many tries. Send a new code." }, { status: 429 });
-  if (!otpMatches(pendingId, otp, current.otpHash)) {
+  const usingSupabase = current.otpChannel === "supabase" || current.otpHash === "supabase";
+  const remote = usingSupabase ? await verifySupabaseEmailOtp(current.email, otp) : { ok: false as const, reason: "" };
+  if (usingSupabase && !remote.ok && otpProviderDown(remote.reason)) {
+    const code = newOtpCode();
+    const now = Date.now();
+    const expiresAt = new Date(now + OTP_MINUTES * 60_000).toISOString();
+    const resendAt = new Date(now + RESEND_SECONDS * 1000).toISOString();
+    await updateDb((db) => {
+      const row = db.pendingSignups.find((item) => item.id === pendingId);
+      if (!row) return;
+      row.otpHash = hashOtp(pendingId, code);
+      row.otpChannel = "local";
+      row.otpExpiresAt = expiresAt;
+      row.resendAt = resendAt;
+      row.attempts = 0;
+    });
+    const mail = await sendSignupOtp(current.email, code);
+    return NextResponse.json({
+      error: "Email verification is unavailable right now. Use the replacement code.",
+      expiresAt,
+      resendAt,
+      channel: mail.delivered ? "smtp" : "dev",
+      ...(mail.delivered ? {} : { devCode: code }),
+    }, { status: 503 });
+  }
+  const matches = remote.ok || otpMatches(pendingId, otp, current.otpHash);
+  if (usingSupabase && !remote.ok) {
+    await updateDb((db) => {
+      const row = db.pendingSignups.find((item) => item.id === pendingId);
+      if (row) row.attempts += 1;
+    });
+    return NextResponse.json({ error: "That code does not match." }, { status: 400 });
+  }
+  if (!matches) {
     await updateDb((db) => {
       const row = db.pendingSignups.find((item) => item.id === pendingId);
       if (row) row.attempts += 1;

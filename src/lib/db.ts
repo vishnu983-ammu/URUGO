@@ -15,6 +15,16 @@ import type { Database } from "./types";
 
 const DB_PATH = join(process.cwd(), "data", "db.json");
 let writeQueue: Promise<void> = Promise.resolve();
+let memory: Database | null = null;
+
+function remember(db: Database) {
+  memory = db;
+  writeFileSync(DB_PATH, JSON.stringify(db));
+}
+
+export function adoptDatabase(db: Database) {
+  remember(db);
+}
 
 function ensureFile() {
   if (!existsSync(DB_PATH)) {
@@ -533,21 +543,25 @@ function migrate(db: Database) {
 }
 
 export function readDb(): Database {
-  ensureFile();
-  const raw = readFileSync(DB_PATH, "utf8");
-  const db = JSON.parse(raw) as Database;
-  if (migrate(db)) {
-    const next = JSON.stringify(db, null, 2);
-    if (next !== raw) writeFileSync(DB_PATH, next, "utf8");
+  if (!memory) {
+    ensureFile();
+    memory = JSON.parse(readFileSync(DB_PATH, "utf8")) as Database;
   }
-  return db;
+  const db = structuredClone(memory);
+  if (migrate(db)) {
+    remember(db);
+    void import("@/lib/supabase/store").then(({ pushDatabase }) => pushDatabase(db));
+  }
+  return structuredClone(memory as Database);
 }
 
-export function writeDb(mutator: (db: Database) => void): Database {
+async function writeDb(mutator: (db: Database) => void): Promise<Database> {
   const db = readDb();
   mutator(db);
-  writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf8");
-  return db;
+  const { pushDatabase } = await import("@/lib/supabase/store");
+  const stored = await pushDatabase(db);
+  remember(stored ?? db);
+  return structuredClone(memory as Database);
 }
 
 export async function updateDb(mutator: (db: Database) => void): Promise<Database> {

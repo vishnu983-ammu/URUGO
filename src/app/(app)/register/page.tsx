@@ -18,6 +18,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState("");
+  const [channel, setChannel] = useState("");
   const [expiresAt, setExpiresAt] = useState(0);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -79,6 +80,7 @@ export default function RegisterPage() {
     setExpiresAt(Date.parse(data.expiresAt) || Date.now() + 600000);
     setResendAt(Date.parse(data.resendAt) || Date.now() + 45000);
     setDevCode(data.devCode ? String(data.devCode) : "");
+    setChannel(data.channel || (data.devCode ? "dev" : ""));
     setOtp("");
   }
 
@@ -94,6 +96,10 @@ export default function RegisterPage() {
     setBusy(false);
     if (!res.ok) {
       setError(data.error ?? "Could not verify that code");
+      if (data.devCode) setDevCode(String(data.devCode));
+      if (data.channel) setChannel(data.channel);
+      if (data.expiresAt) setExpiresAt(Date.parse(data.expiresAt));
+      if (data.resendAt) setResendAt(Date.parse(data.resendAt));
       return;
     }
     router.push(next || "/account");
@@ -118,6 +124,7 @@ export default function RegisterPage() {
     setExpiresAt(Date.parse(data.expiresAt) || Date.now() + 600000);
     setResendAt(Date.parse(data.resendAt) || Date.now() + 45000);
     setDevCode(data.devCode ? String(data.devCode) : "");
+    setChannel(data.channel || (data.devCode ? "dev" : ""));
     setOtp("");
   }
 
@@ -131,7 +138,7 @@ export default function RegisterPage() {
         <h1 className="text-2xl font-bold">Verify your email</h1>
         <p className="mt-1 text-sm text-slate-500">Enter the 6-digit code sent to {email}. The account stays inactive until this code matches.</p>
         <p className="mt-3 text-sm font-semibold text-blue-800">{secondsLeft > 0 ? `Code expires in ${clock}` : "This code has expired."}</p>
-        {devCode ? <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-950">No email account is connected on this server, so your code is {devCode}.</p> : null}
+        {devCode ? <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-950">Email delivery is unavailable, so your code is {devCode}.</p> : channel === "supabase" ? <p className="mt-2 text-sm text-slate-600">Check {email} for the 6-digit code. It can take a minute to arrive.</p> : null}
         <label className="mt-4 block text-sm font-medium">Email OTP
           <input value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" className="mt-1 w-full rounded-xl border border-blue-100 bg-white px-3 py-3 tracking-[0.4em]" />
         </label>

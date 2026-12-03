@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ageFromDob } from "@/lib/age";
 import { readDb, updateDb } from "@/lib/db";
 import { hashPassword, newId } from "@/lib/hash";
+import { sendSupabaseEmailOtp } from "@/lib/supabase/auth";
 import { allowedInterests, hashOtp, newOtpCode, OTP_MINUTES, RESEND_SECONDS, sendSignupOtp, signupFields } from "@/lib/signup";
 
 export async function POST(req: Request) {
@@ -31,22 +32,27 @@ export async function POST(req: Request) {
     interests,
     district: fields.district,
     otpHash: hashOtp(id, code),
+    otpChannel: "local" as const,
     otpExpiresAt: new Date(now + OTP_MINUTES * 60_000).toISOString(),
     resendAt: new Date(now + RESEND_SECONDS * 1000).toISOString(),
     attempts: 0,
     createdAt: new Date(now).toISOString(),
   };
+  const remote = await sendSupabaseEmailOtp(fields.email);
+  if (remote.delivered) pending.otpChannel = "supabase";
   await updateDb((store) => {
     store.pendingSignups = store.pendingSignups.filter((item) => item.email !== fields.email && item.phone !== fields.phone && Date.parse(item.otpExpiresAt) > now);
     store.pendingSignups.push(pending);
   });
-  const mail = await sendSignupOtp(fields.email, code);
+  const mail = remote.delivered ? { delivered: true as const } : await sendSignupOtp(fields.email, code);
+  const channel = remote.delivered ? "supabase" : mail.delivered ? "smtp" : "dev";
   return NextResponse.json({
     pendingId: id,
     email: fields.email,
     expiresAt: pending.otpExpiresAt,
     resendAt: pending.resendAt,
-    delivered: mail.delivered,
-    ...(mail.delivered ? {} : { devCode: code }),
+    delivered: channel !== "dev",
+    channel,
+    ...(channel === "dev" ? { devCode: code } : {}),
   });
 }

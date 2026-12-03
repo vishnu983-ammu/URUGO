@@ -219,6 +219,7 @@ export type PendingSignup = {
   interests: string[];
   district: string;
   otpHash: string;
+  otpChannel?: "supabase" | "local";
   otpExpiresAt: string;
   resendAt: string;
   attempts: number;
