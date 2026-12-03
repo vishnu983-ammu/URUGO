@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { safeNext } from "@/lib/safe-next";
 import { useCategories } from "@/hooks/useCategories";
 import { KERALA_DISTRICTS } from "@/lib/districts";
 import { SIGNUP_SEGMENTS } from "@/lib/signup-options";
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const { categories } = useCategories();
@@ -195,6 +195,14 @@ export default function RegisterPage() {
         Already have an account? <Link href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="font-semibold text-blue-700">Sign in</Link>
       </p>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-slate-500">Loading…</p>}>
+      <RegisterForm />
+    </Suspense>
   );
 }
 

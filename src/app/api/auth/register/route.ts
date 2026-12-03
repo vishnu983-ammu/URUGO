@@ -4,6 +4,7 @@ import { readDb, updateDb } from "@/lib/db";
 import { hashPassword, newId } from "@/lib/hash";
 import { sendSupabaseEmailOtp } from "@/lib/supabase/auth";
 import { allowedInterests, hashOtp, newOtpCode, OTP_MINUTES, RESEND_SECONDS, sendSignupOtp, signupFields } from "@/lib/signup";
+import type { PendingSignup } from "@/lib/types";
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const id = newId();
   const code = newOtpCode();
   const now = Date.now();
-  const pending = {
+  const pending: PendingSignup = {
     id,
     name: fields.name,
     phone: fields.phone,
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     interests,
     district: fields.district,
     otpHash: hashOtp(id, code),
-    otpChannel: "local" as const,
+    otpChannel: "local",
     otpExpiresAt: new Date(now + OTP_MINUTES * 60_000).toISOString(),
     resendAt: new Date(now + RESEND_SECONDS * 1000).toISOString(),
     attempts: 0,

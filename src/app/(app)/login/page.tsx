@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { safeNext } from "@/lib/safe-next";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const [error, setError] = useState("");
@@ -51,5 +51,13 @@ export default function LoginPage() {
       <p className="mt-2 text-center text-sm"><Link href="/partner/login" className="text-slate-500">Business partner sign in</Link></p>
       <p className="mt-6 text-center text-xs text-slate-400">Demo: anjali@example.com / demo1234</p>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-slate-500">Loading…</p>}>
+      <LoginForm />
+    </Suspense>
   );
 }
