@@ -1,14 +1,11 @@
 "use client";
 
-import { useLocale } from "@/components/LocaleProvider";
-
 export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  const { t } = useLocale();
   return (
-    <div className="mx-auto flex min-h-[50vh] w-full max-w-[430px] items-center px-4">
-      <div className="w-full rounded-3xl bg-white p-6 text-center shadow-sm">
-        <p className="text-sm font-semibold text-slate-800">{t("loadFailed")}</p>
-        <button type="button" onClick={() => reset()} className="mt-3 rounded-full bg-[#102a56] px-5 py-2 text-sm font-bold text-white">{t("retry")}</button>
+    <div style={{ boxSizing: "border-box", minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "#e7eef8" }}>
+      <div style={{ width: "min(100%, 390px)", background: "#fff", borderRadius: 24, padding: 24, textAlign: "center" }}>
+        <p style={{ margin: 0, fontWeight: 700 }}>This screen could not be loaded.</p>
+        <button type="button" onClick={() => reset()} style={{ marginTop: 12, border: 0, borderRadius: 999, background: "#102a56", color: "#fff", fontWeight: 700, padding: "8px 18px" }}>Retry</button>
       </div>
     </div>
   );
